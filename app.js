@@ -1,4 +1,4 @@
-// Survivor Simulator v0.16 — vote reveals and tie rules.
+// Survivor Simulator v0.17 — remove decorative text separators.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -284,7 +284,7 @@ function contestantRow(id, detail = '') {
 function votesPanel(ballots, label) {
   const wrap = node('div', null, 'vote-panel');
   wrap.append(node('h3', label));
-  const summary = tally(ballots).map(v => nameOf(v.id) + ' ' + v.votes).join(' · ');
+  const summary = tally(ballots).map(v => nameOf(v.id) + ' ' + v.votes).join(', ');
   wrap.append(node('p', summary, 'vote-summary'));
   const list = node('ul', null, 'ballot-list');
   for (const b of ballots) list.append(node('li', nameOf(b.voter) + ' → ' + nameOf(b.target)));
@@ -298,7 +298,7 @@ function revealPanel(e) {
     const count=Math.min(remaining,r.order.length);
     if(count<=0 && remaining<0) break;
     const panel=node('div',null,'vote-panel');
-    panel.append(node('h3',r.label+' · '+count+'/'+r.order.length));
+    panel.append(node('h3',r.label+' '+count+'/'+r.order.length));
     if(count>0) {
       const votes=r.order.slice(0,count);
       const list=node('div',null,'read-votes');
@@ -307,7 +307,7 @@ function revealPanel(e) {
         slip.style.borderBottomColor=byId(id).color;
         list.append(slip);
       }
-      panel.append(list,node('p',tally(votes.map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(' · '),'vote-summary'));
+      panel.append(list,node('p',tally(votes.map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));
     }
     if(count===r.order.length) {
       const detail=node('details',null,'cast-votes');
@@ -334,11 +334,11 @@ function renderEvent() {
     eventPanel.append(node('h2',resolvedCouncil?'Tribal Council':'Final Tribal Council'));
     eventPanel.append(revealPanel(previous));
     if(resolvedCouncil) {
-      if(previous.method==='rocks'||previous.method==='fire') eventPanel.append(node('p',(previous.method==='rocks'?'Rock draw':'Fire-making')+' · '+nameOf(e.id)+' loses.'));
-      eventPanel.append(node('p',nameOf(e.id)+' · '+e.place+(e.place===3?'rd':'th')+' place','event-result'));
+      if(previous.method==='rocks'||previous.method==='fire') eventPanel.append(node('p',(previous.method==='rocks'?'Rock draw':'Fire-making') + ': ' +nameOf(e.id)+' loses.'));
+      eventPanel.append(node('p',nameOf(e.id)+', '+e.place+(e.place===3?'rd':'th')+' place','event-result'));
       if(e.juror) eventPanel.append(node('p','Joins the jury.'));
     } else {
-      eventPanel.append(node('p','Winner · '+nameOf(e.winner),'event-result'));
+      eventPanel.append(node('p','Winner: '+nameOf(e.winner),'event-result'));
     }
     return;
   }
@@ -356,14 +356,14 @@ function renderEvent() {
       if (e.method === 'rocks' || e.method === 'fire') eventPanel.append(node('p', (e.method === 'rocks' ? 'Rock draw' : 'Fire-making') + ': ' + nameOf(e.eliminated) + ' loses.'));
       break;
     case 'elimination':
-      eventPanel.append(node('p',nameOf(e.id) + ' · ' + e.place + (e.place===3?'rd':'th') + ' place', 'event-result'));
+      eventPanel.append(node('p',nameOf(e.id) + ', ' + e.place + (e.place===3?'rd':'th') + ' place', 'event-result'));
       if (e.juror) eventPanel.append(node('p','Joins the jury.'));
       break;
     case 'merge': eventPanel.append(node('p', e.count + ' contestants remaining.')); break;
     case 'final': eventPanel.append(e.rounds?revealPanel(e):votesPanel(e.ballots,'Jury votes')); break;
     case 'winner':
       eventPanel.append(node('p',nameOf(e.winner), 'event-result'));
-      eventPanel.append(node('p',tally(e.ballots).map(v => nameOf(v.id) + ' ' + v.votes).join(' · ')));
+      eventPanel.append(node('p',tally(e.ballots).map(v => nameOf(v.id) + ' ' + v.votes).join(', ')));
       break;
   }
 }
@@ -389,7 +389,7 @@ function renderSeason() {
       list.append(contestantRow(active(season).find(p => p.id !== season.winner).id,'2nd'));
     }
     for (const e of [...season.eliminated].reverse()) {
-      list.append(contestantRow(e.id, e.place + (e.place===3?'rd':'th') + (e.juror ? ' · Jury' : '')));
+      list.append(contestantRow(e.id, e.place + (e.place===3?'rd':'th') + (e.juror ? ' (Jury)' : '')));
     }
     results.append(list);
   }
