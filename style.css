@@ -1,1 +1,21 @@
-/* Survivor Simulator v0.1 — intentionally unstyled. */
+/* v0.2: landing-page structure only; visual identity is undecided. */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.landing {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.landing h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+}
