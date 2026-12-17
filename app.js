@@ -1,4 +1,4 @@
-// Survivor Simulator v0.18 — episode navigation.
+// Survivor Simulator v0.19 — randomized suspenseful vote order.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -44,20 +44,24 @@ function topTargets(ballots) {
   const counts = tally(ballots);
   return counts.filter(c => c.votes === counts[0]?.votes).map(c => c.id);
 }
-// Reveal order is separate from casting order: alternate close contenders where possible.
-function orderVotes(ballots, random) {
-  const remaining = shuffle(ballots, random);
-  const totals = new Map(tally(ballots).map(x=>[x.id,x.votes]));
-  const read = new Map();
-  const order = [];
-  while (remaining.length) {
-    remaining.sort((a,b)=>(read.get(a.target)||0)-(read.get(b.target)||0) ||
-      totals.get(a.target)-totals.get(b.target));
-    const vote=remaining.shift();
-    order.push(vote.target);
-    read.set(vote.target,(read.get(vote.target)||0)+1);
+// Randomize ballot reveals without clinching the result earlier than necessary.
+// Tied outcomes have no sole winner; their reveal order is entirely random.
+function orderVotes(ballots, random = Math.random) {
+  const counts = tally(ballots);
+  if (!counts.length) return [];
+  const winner = counts[0].id;
+  const margin = counts[0].votes - (counts[1]?.votes || 0);
+  if (margin === 0) return shuffle(ballots, random).map(b => b.target);
+  // A lead larger than the number of unread votes clinches the result.
+  // Reserve only the minimum winning ballots needed to delay that moment.
+  const tailSize = Math.ceil(margin / 2);
+  let reserved = 0;
+  const prefix = [];
+  for (const b of ballots) {
+    if (b.target === winner && reserved < tailSize) reserved++;
+    else prefix.push(b.target);
   }
-  return order;
+  return [...shuffle(prefix, random), ...Array(reserved).fill(winner)];
 }
 function makeRevealRound(label, ballots, random) {
   return {label, ballots, order:orderVotes(ballots,random)};
