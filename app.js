@@ -1,4 +1,4 @@
-// Survivor Simulator v0.19 — randomized suspenseful vote order.
+// Survivor Simulator v0.20 — early dissent in vote reveals.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -54,7 +54,18 @@ function orderVotes(ballots, random = Math.random) {
   if (margin === 0) return shuffle(ballots, random).map(b => b.target);
   // A lead larger than the number of unread votes clinches the result.
   // Reserve only the minimum winning ballots needed to delay that moment.
-  const tailSize = Math.ceil(margin / 2);
+  // Keep the result undecided as long as possible, but show opposing votes
+  // before a single recipient reaches half of the urn.
+  let tailSize = Math.ceil(margin / 2);
+  const dissent = ballots.length - counts[0].votes;
+  if (dissent > 0) {
+    const half = Math.ceil(ballots.length / 2);
+    tailSize = Math.max(tailSize, counts[0].votes - (half - 1));
+    // A lone dissent must appear before the halfway position, not at it.
+    // Preserve both possible 2-1 orders in three-vote councils.
+    if (dissent === 1 && ballots.length >= 4)
+      tailSize = Math.max(tailSize, counts[0].votes - (half - 2));
+  }
   let reserved = 0;
   const prefix = [];
   for (const b of ballots) {
