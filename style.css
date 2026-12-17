@@ -1,4 +1,4 @@
-/* v0.18: episode navigation and stacked casts. */
+/* v0.22: stable vote controls. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -222,8 +222,6 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 
 .read-votes { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
 .vote-slip { display:inline-block; padding:6px 12px; background:var(--cream); border:1px solid var(--gold); border-bottom:3px solid; font-weight:600; }
-.cast-votes { font-size:.85rem; margin:8px 0; }
-.cast-votes summary { cursor:pointer; }
 
 .season-screen { max-width:1100px; }
 .episode-layout { display:grid; grid-template-columns:180px minmax(0,1fr); gap:28px; align-items:start; }
@@ -258,3 +256,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
  .episode-nav button { font-size:.8rem; }
  .cast-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+#reload-save { margin-top:8px; border:1px solid var(--ink); background:var(--sand); color:var(--ink); border-radius:999px; padding:8px 16px; font:inherit; }
+.reading-votes .event-actions { position:fixed; bottom:0; left:0; right:0; display:flex; justify-content:center; padding:8px 0 max(8px,env(safe-area-inset-bottom)); background:var(--sand); z-index:8; }
+.reading-votes #next-event { margin:0; }
+.reading-votes { padding-bottom:100px; }
