@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Survivor Simulator</title>
   <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/tex-gyre-adventor">
-  <link rel="stylesheet" href="./style.css?v=0.10">
-  <script src="./app.js?v=0.10" defer></script>
+  <link rel="stylesheet" href="./style.css?v=0.11">
+  <script src="./app.js?v=0.11" defer></script>
 </head>
 <body>
   <main class="landing">
@@ -32,9 +32,12 @@
     <header class="season-header">
       <button type="button" id="back-home">Back to menu</button>
       <h1 id="season-heading" tabindex="-1">Test Season</h1>
-      <p>12 contestants · 2 tribes</p>
+      <p id="season-status">12 remaining · 0/7 jury</p>
     </header>
+    <div class="event-panel" id="event-panel" aria-live="polite"></div>
+    <button type="button" id="next-event">Next Event</button>
     <div class="tribe-list" id="tribe-list"></div>
+    <section id="season-results" hidden></section>
   </main>
 </body>
 </html>
