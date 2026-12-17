@@ -1,4 +1,4 @@
-/* v0.12: local autosaving and version counter. */
+/* v0.13: streamlined season header. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -144,11 +144,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
   padding: 28px 24px;
 }
 .season-header {
-  text-align: center;
-  margin-bottom: 32px;
+  margin-bottom: 16px;
 }
-.season-header h1 { margin: 24px 0 4px; font-size: 1.8rem; }
-.season-header p { margin: 0; }
 #back-home {
   display: block;
   border: 1px solid var(--ink);
