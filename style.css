@@ -1,4 +1,4 @@
-/* v0.5: Googie-inspired display title and TeX Gyre Adventor interface. */
+/* v0.6: Winged Signage logo composition. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -35,10 +35,29 @@ body {
   width: 100%;
 }
 
+.brand {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: min(100%, 440px);
+  aspect-ratio: 440 / 200;
+}
+
+.brand-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .landing h1 {
   margin: 0;
+  transform: translateY(4%);
   font-family: var(--font-display);
-  font-size: clamp(2rem, 7vw, 3.5rem);
+  font-size: clamp(1.65rem, 9vw, 3.3rem);
   font-weight: 900;
   font-style: italic;
   letter-spacing: -0.045em;
@@ -49,6 +68,8 @@ body {
 .landing h1 .title-main {
   display: block;
   text-transform: uppercase;
+  -webkit-text-stroke: 0.5px var(--sand);
+  paint-order: stroke fill;
 }
 
 .landing h1 .title-sub {
