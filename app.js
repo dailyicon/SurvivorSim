@@ -1,4 +1,4 @@
-// Survivor Simulator v0.12 — local autosaving.
+// Survivor Simulator v0.13 — streamlined season header.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -207,7 +207,6 @@ let lastSavedRaw = null;
 let saved = false;
 const nextButton = document.getElementById('next-event');
 const eventPanel = document.getElementById('event-panel');
-const status = document.getElementById('season-status');
 const results = document.getElementById('season-results');
 const nameOf = id => byId(id).name;
 function node(tag, text, className) {
@@ -266,7 +265,6 @@ function renderEvent() {
   }
 }
 function renderSeason() {
-  status.textContent = active(season).length + ' remaining · ' + season.jury.length + '/7 jury';
   tribeList.replaceChildren();
   for (const tribe of season.tribes) {
     const section = node('section', null, 'tribe');
@@ -333,7 +331,7 @@ function autosave() {
 function openSeason() {
   renderSeason();
   landing.hidden = true; seasonScreen.hidden = false;
-  document.getElementById('season-heading').focus();
+  nextButton.focus();
 }
 newButton.addEventListener('click', () => {
   const entry = refreshMenu();
