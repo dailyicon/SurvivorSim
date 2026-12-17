@@ -1,4 +1,4 @@
-/* v0.11: randomized event progression. */
+/* v0.12: local autosaving and version counter. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -203,3 +203,18 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .member-detail { margin-left: auto; font-size: .78rem; text-align: right; }
 #season-results { margin-top: 32px; border-top: 1px solid var(--gold); padding-top: 16px; }
 @media(max-width:480px) { .tribe-list { grid-template-columns: 1fr; } }
+
+.version-counter {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  font-size: .75rem;
+  color: var(--ink);
+  background: var(--sand);
+  padding: 2px 5px;
+  z-index: 10;
+  pointer-events: none;
+}
+.season-screen { padding-bottom: 48px; }
+.save-notice { font-size: .82rem; color: #8C3A22; margin: 8px 0 0; }
+.save-notice:empty { display: none; }
