@@ -1,4 +1,4 @@
-// Survivor Simulator v0.33: experimental alliance dissolution.
+// Survivor Simulator v0.34: experimental alliance abandonment and expansion.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -92,10 +92,29 @@ function makeRevealRound(label, ballots, random) {
 function allianceEventsAt(s,round=s.round) {
   return s.history.filter(e=>e.type==='events'&&e.round<=round);
 }
+function applyAllianceMembership(alliances,event) {
+  for(const change of event.abandoned||[]) {
+    const a=alliances.find(a=>a.number===change.number);
+    a.members=a.members.filter(id=>id!==change.id);
+  }
+  for(const change of event.expanded||[]) {
+    const a=alliances.find(a=>a.number===change.number);
+    a.members.push(change.id);
+  }
+}
 function alliancesAt(s,round=s.round) {
-  const events=allianceEventsAt(s,round);
-  const dissolved=new Set(events.flatMap(e=>e.dissolved||[]));
-  return events.flatMap(e=>e.alliances).filter(a=>!dissolved.has(a.number));
+  const alliances=[], dissolved=new Set();
+  for(const e of allianceEventsAt(s,round)) {
+    for(const number of e.dissolved||[])dissolved.add(number);
+    applyAllianceMembership(alliances,e);
+    for(const a of e.alliances)alliances.push({...a,members:[...a.members]});
+  }
+  return alliances.filter(a=>!dissolved.has(a.number));
+}
+// Recruitment follows current tribe contact, even when an alliance spans a swap.
+function recruitmentChoices(alliance,tribes,left) {
+  return tribes.filter(t=>t.members.some(id=>alliance.members.includes(id)))
+    .flatMap(t=>t.members).filter(id=>!alliance.members.includes(id)&&id!==left);
 }
 function sharedAlliances(voter,target,alliances) {
   return alliances.reduce((n,a)=>n+Number(a.members.includes(voter)&&a.members.includes(target)),0);
@@ -168,15 +187,32 @@ function advanceEvent(s, random = Math.random) {
     case 'events': {
       let number=allianceEventsAt(s).reduce((n,e)=>n+e.alliances.length,0);
       const living=new Set(active(s).map(p=>p.id));
-      const dissolved=alliancesAt(s)
-        .filter(a=>a.members.filter(id=>living.has(id)).length>=2)
-        .filter(()=>random()<0.1).map(a=>a.number);
+      const existing=alliancesAt(s).filter(a=>a.members.filter(id=>living.has(id)).length>=2);
+      const dissolved=existing.filter(()=>random()<0.1).map(a=>a.number);
+      const remaining=existing.filter(a=>!dissolved.includes(a.number));
+      const abandoned=[], expanded=[];
+      // First, independently roll surviving alliances for one departure.
+      for(const a of remaining) {
+        if(random()<0.1) {
+          const id=pick(a.members.filter(id=>living.has(id)),random);
+          abandoned.push({number:a.number,id});
+          a.members=a.members.filter(member=>member!==id);
+        }
+      }
+      // Then recruit one eligible nonmember. A same-episode departure cannot rejoin.
+      const tribes=s.tribes.map(t=>({members:t.members.map(p=>p.id)}));
+      for(const a of remaining) {
+        if(a.members.filter(id=>living.has(id)).length<2)continue;
+        const left=abandoned.find(x=>x.number===a.number)?.id;
+        const candidates=recruitmentChoices(a,tribes,left);
+        if(candidates.length&&random()<0.1)expanded.push({number:a.number,id:pick(candidates,random)});
+      }
       const alliances=[];
       for(const tribe of s.tribes) {
         const members=tribe.members.filter(()=>random()<0.4).map(p=>p.id);
         if(members.length>1)alliances.push({number:++number,tribe:tribe.id,members});
       }
-      event={type:'events',round,alliances,dissolved};
+      event={type:'events',round,alliances,dissolved,abandoned,expanded};
       s.next='challenge';
       break;
     }
@@ -358,12 +394,32 @@ function validateHistory(s) {
         if(!a||dissolved.has(number)||a.members.filter(id=>present.has(id)).length<2)return false;
         dissolved.add(number);
       }
+      const abandoned=e.abandoned===undefined?[]:e.abandoned;
+      const expanded=e.expanded===undefined?[]:e.expanded;
+      if(!Array.isArray(abandoned)||!Array.isArray(expanded))return false;
+      const departures=new Map(), recruited=new Set();
+      for(const change of abandoned) {
+        const a=alliances.find(a=>a.number===change?.number);
+        if(!a||dissolved.has(a.number)||departures.has(a.number)||
+          a.members.filter(id=>present.has(id)).length<2||
+          !present.has(change.id)||!a.members.includes(change.id))return false;
+        departures.set(a.number,change.id);
+        a.members=a.members.filter(id=>id!==change.id);
+      }
+      for(const change of expanded) {
+        const a=alliances.find(a=>a.number===change?.number);
+        if(!a||dissolved.has(a.number)||recruited.has(a.number)||
+          a.members.filter(id=>present.has(id)).length<2||
+          !recruitmentChoices(a,tribes,departures.get(a.number)).includes(change.id))return false;
+        recruited.add(a.number);
+        a.members.push(change.id);
+      }
       const seen=new Set();
       for(const a of e.alliances) {
         const tribe=tribes.find(t=>t.id===a?.tribe);
         if(!tribe||seen.has(a.tribe)||a.number!==alliances.length+1||!Array.isArray(a.members)||
           a.members.length<2||new Set(a.members).size!==a.members.length||!a.members.every(id=>tribe.members.includes(id)))return false;
-        seen.add(a.tribe);alliances.push(a);
+        seen.add(a.tribe);alliances.push({...a,members:[...a.members]});
       }
       phase='challenge';
     } else if(phase==='challenge') {
@@ -682,7 +738,11 @@ function renderAllianceEvents(round) {
       row.append(heading);
       const list=node('ul',null,'tribe-members alliance-members');
       for(const id of living) list.append(contestantRow(id));
-      row.append(list);section.append(row);
+      row.append(list);
+      const left=(e.abandoned||[]).find(change=>change.number===a.number);
+      const joined=(e.expanded||[]).find(change=>change.number===a.number);
+      if(left||joined)row.append(node('p',[left&&nameOf(left.id)+' left',joined&&nameOf(joined.id)+' joined'].filter(Boolean).join('. ')+'.','alliance-location'));
+      section.append(row);
     }
     eventPanel.append(section);
   }
