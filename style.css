@@ -1,4 +1,4 @@
-/* v0.7: Double-trim capsule menu buttons. */
+/* v0.8: illustrated desert landing background. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -25,6 +25,7 @@ body {
   place-items: center;
   padding: 24px;
   text-align: center;
+  background: var(--sand) url('./assets/desert-landscape.svg') center bottom / cover no-repeat;
 }
 
 .landing-content {
