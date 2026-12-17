@@ -1,4 +1,4 @@
-// Survivor Simulator v0.32: hide eliminated members in alliance lists.
+// Survivor Simulator v0.33: experimental alliance dissolution.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -89,8 +89,13 @@ function orderVotes(ballots, random = Math.random) {
 function makeRevealRound(label, ballots, random) {
   return {label, ballots, order:orderVotes(ballots,random)};
 }
+function allianceEventsAt(s,round=s.round) {
+  return s.history.filter(e=>e.type==='events'&&e.round<=round);
+}
 function alliancesAt(s,round=s.round) {
-  return s.history.filter(e=>e.type==='events'&&e.round<=round).flatMap(e=>e.alliances);
+  const events=allianceEventsAt(s,round);
+  const dissolved=new Set(events.flatMap(e=>e.dissolved||[]));
+  return events.flatMap(e=>e.alliances).filter(a=>!dissolved.has(a.number));
 }
 function sharedAlliances(voter,target,alliances) {
   return alliances.reduce((n,a)=>n+Number(a.members.includes(voter)&&a.members.includes(target)),0);
@@ -161,13 +166,17 @@ function advanceEvent(s, random = Math.random) {
   const round = s.round;
   switch(s.next) {
     case 'events': {
-      let number=alliancesAt(s).length;
+      let number=allianceEventsAt(s).reduce((n,e)=>n+e.alliances.length,0);
+      const living=new Set(active(s).map(p=>p.id));
+      const dissolved=alliancesAt(s)
+        .filter(a=>a.members.filter(id=>living.has(id)).length>=2)
+        .filter(()=>random()<0.1).map(a=>a.number);
       const alliances=[];
       for(const tribe of s.tribes) {
         const members=tribe.members.filter(()=>random()<0.4).map(p=>p.id);
         if(members.length>1)alliances.push({number:++number,tribe:tribe.id,members});
       }
-      event={type:'events',round,alliances};
+      event={type:'events',round,alliances,dissolved};
       s.next='challenge';
       break;
     }
@@ -333,7 +342,7 @@ function validateHistory(s) {
       !sameSet(initial.flatMap(t=>t.members),castFor(s).map(p=>p.id))) return false;
   let tribes=initial.map(t=>({...t,members:[...t.members]}));
   let round=1, phase=s.allianceTest?'events':'challenge', immunity=null, pending=null, merged=false,winner=null;
-  const dead=[], jury=[], alliances=[];
+  const dead=[], jury=[], alliances=[], dissolved=new Set();
   const living=()=>tribes.flatMap(t=>t.members);
   const ballotsLegal=(ballots,voters,targets)=>Array.isArray(ballots)&&sameSet(ballots.map(b=>b.voter),voters)&&
     ballots.every(b=>targets.includes(b.target)&&b.voter!==b.target);
@@ -341,6 +350,14 @@ function validateHistory(s) {
     if(e.type!==phase||e.round!==round) return false;
     if(phase==='events') {
       if(!s.allianceTest||!Array.isArray(e.alliances)||e.alliances.length>tribes.length)return false;
+      const ended=e.dissolved===undefined?[]:e.dissolved;
+      if(!Array.isArray(ended)||new Set(ended).size!==ended.length)return false;
+      const present=new Set(living());
+      for(const number of ended) {
+        const a=alliances.find(a=>a.number===number);
+        if(!a||dissolved.has(number)||a.members.filter(id=>present.has(id)).length<2)return false;
+        dissolved.add(number);
+      }
       const seen=new Set();
       for(const a of e.alliances) {
         const tribe=tribes.find(t=>t.id===a?.tribe);
@@ -370,6 +387,7 @@ function validateHistory(s) {
     } else if(phase==='council') {
       const tribe=merged?tribes[0]:tribes.find(t=>t.id===immunity.losing);
       const ids=tribe.members, safe=merged?immunity.id:null, targets=ids.filter(id=>id!==safe);
+      const currentAlliances=alliances.filter(a=>!dissolved.has(a.number));
       if(e.tribe!==tribe.name||!targets.includes(e.eliminated))return false;
       const rounds=e.rounds||[{label:'Votes',ballots:e.ballots},...(e.revotes.length?[{label:'Revote',ballots:e.revotes}]:[])];
       let tied=[], first=null,lastRevote=[], hasRevote=false;
@@ -379,12 +397,12 @@ function validateHistory(s) {
           if(i>0&&(hasRevote||tied.length!==targets.length))return false;
           const voters=merged&&ids.length===3&&r.ballots.length===1?[safe]:ids;
           if(!ballotsLegal(r.ballots,voters,targets))return false;
-          if(r.relaxed&&(!s.allianceTest||!alliances.length||i===0||!(i>=12||ids.every(v=>voteChoices(v,targets,alliances).length===1))))return false;
-          if(s.allianceTest&&!r.relaxed&&r.ballots.some(b=>!voteChoices(b.voter,targets,alliances).includes(b.target)))return false;
+          if(r.relaxed&&(!s.allianceTest||!currentAlliances.length||i===0||!(i>=12||ids.every(v=>voteChoices(v,targets,currentAlliances).length===1))))return false;
+          if(s.allianceTest&&!r.relaxed&&r.ballots.some(b=>!voteChoices(b.voter,targets,currentAlliances).includes(b.target)))return false;
           first=r.ballots;tied=topTargets(r.ballots);
         } else {
           if(tied.length<2||!ballotsLegal(r.ballots,ids.filter(id=>!tied.includes(id)),tied))return false;
-          if(r.relaxed||s.allianceTest&&r.ballots.some(b=>!voteChoices(b.voter,tied,alliances).includes(b.target)))return false;
+          if(r.relaxed||s.allianceTest&&r.ballots.some(b=>!voteChoices(b.voter,tied,currentAlliances).includes(b.target)))return false;
           hasRevote=true;lastRevote=r.ballots;tied=topTargets(r.ballots);
         }
       }
