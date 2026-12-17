@@ -309,3 +309,25 @@ body:has(.landing:not([hidden]) .art-ready) .version-counter {
 @media(max-height: 350px) and (orientation:landscape) {
   .landing-content.art-ready { width:100vw; }
 }
+
+/* v0.25: quiet desert landscape for gameplay screens only. */
+body:has(.season-screen:not([hidden])) {
+  background-color: #F8E4C8;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.085'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 56% 40%, #fff3dc66, transparent 70%),
+    linear-gradient(to bottom, #F6E1C7 0%, #F8E7CE 42%, #FBE2BF 73%, #FBE2BF00 82%),
+    url('./assets/season-horizon.webp');
+  background-position: center, center, center, center bottom;
+  background-size: 180px 180px, 100% 100%, 100% 100%, max(100vw, 850px) 24vh;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed;
+}
+body:has(.season-screen:not([hidden])) .version-counter {
+  background: transparent;
+}
+@media(max-width:600px) {
+  body:has(.season-screen:not([hidden])) {
+    background-size:180px 180px,100% 100%,100% 100%,850px 24vh;
+  }
+}
