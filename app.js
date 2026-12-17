@@ -1,4 +1,4 @@
-// Survivor Simulator v0.17 — remove decorative text separators.
+// Survivor Simulator v0.18 — episode navigation.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -181,6 +181,7 @@ function validateSeason(s) {
       !Array.isArray(s.tribes) || !Array.isArray(s.eliminated) ||
       !Array.isArray(s.jury) || !Array.isArray(s.history)) return false;
   const phases = ['challenge','council','elimination','merge','final','winner','complete'];
+  if (s.pageIndex!==undefined && (!Number.isInteger(s.pageIndex) || s.pageIndex<0 || s.pageIndex>42)) return false;
   if (!phases.includes(s.next) || !Number.isInteger(s.round) || s.round < 1 || s.round > 11 ||
       s.tribes.length !== (s.merged ? 1 : 2)) return false;
   const ids = s.merged ? ['merged'] : ['tribe-1','tribe-2'];
@@ -251,7 +252,66 @@ function decodeSave(raw) {
   } catch { return null; }
 }
 
+const PAGES = Object.freeze([
+  ...Array.from({length:10},(_,i)=>['status','challenge','council','votes'].map(type=>({round:i+1,type}))).flat(),
+  {round:11,type:'final'},{round:11,type:'jury-votes'},{round:12,type:'results'}
+]);
+const PAGE_LABELS = {status:'Tribe Status',challenge:'Immunity Challenge',council:'Tribal Council',votes:'The Votes',final:'Final Tribal Council','jury-votes':'The Votes',results:'Results'};
+const eventOf = (s,round,type)=>s.history.find(e=>e.round===round&&e.type===type);
+function originalTribes(s) {
+  if (!s.merged) {
+    return s.tribes.map(t=>({id:t.id,name:t.name,members:[
+      ...t.members.map(p=>p.id),
+      ...s.history.filter(e=>e.type==='elimination' && eventOf(s,e.round,'council')?.tribe===t.name).map(e=>e.id)
+    ]}));
+  }
+  // The first pre-merge council for a tribe includes all its original voters.
+  // A tribe that never attended council is the complement of the other tribe.
+  const known=['Tribe 1','Tribe 2'].map(name=>{
+    const first=s.history.find(e=>e.type==='council'&&e.round<=4&&e.tribe===name);
+    return first ? [...new Set((first.rounds?.[0]?.ballots||first.ballots).map(b=>b.voter))] : null;
+  });
+  for(let i=0;i<2;i++) if(!known[i]) known[i]=TEST_CAST.map(p=>p.id).filter(id=>!known[1-i].includes(id));
+  return known.map((members,i)=>({id:'tribe-'+(i+1),name:'Tribe '+(i+1),members}));
+}
+function tribesAt(s,round) {
+  const eliminated=new Set(s.history.filter(e=>e.type==='elimination'&&e.round<round).map(e=>e.id));
+  if(round>=5) return [{id:'merged',name:'Merged Tribe',members:TEST_CAST.filter(p=>!eliminated.has(p.id)).map(p=>p.id)}];
+  return originalTribes(s).map(t=>({...t,members:t.members.filter(id=>!eliminated.has(id))}));
+}
+function inferredPage(s) {
+  const e=s.history.at(-1);
+  if(!e) return 0;
+  const base=(e.round-1)*4;
+  switch(e.type) {
+    case 'challenge': return base+1;
+    case 'council': case 'elimination': return base+2;
+    case 'merge': return base;
+    case 'final': case 'winner': return 40;
+    default: return 0;
+  }
+}
+function frontierOf(s) { return Number.isInteger(s.pageIndex)?s.pageIndex:inferredPage(s); }
+function stepPage(s,random=Math.random) {
+  const index=frontierOf(s), page=PAGES[index];
+  s.pageIndex=index;
+  if(page.type==='results') return;
+  if(page.type==='council'&&s.next==='elimination' || page.type==='final'&&s.next==='winner') {
+    advance(s,random);
+    return;
+  }
+  const next=PAGES[index+1];
+  if(next.type==='status' && s.next==='merge') advance(s,random);
+  if(next.type==='challenge' || next.type==='council' || next.type==='final') {
+    const expected=next.type;
+    if(s.next!==expected) throw Error('Unexpected page transition: '+s.next+' / '+expected);
+    advance(s,random);
+  }
+  s.pageIndex=index+1;
+}
+
 let season = null;
+let selectedPage = 0;
 const landing = document.querySelector('.landing');
 const seasonScreen = document.getElementById('season-screen');
 const tribeList = document.getElementById('tribe-list');
@@ -264,6 +324,8 @@ let saved = false;
 const nextButton = document.getElementById('next-event');
 const eventPanel = document.getElementById('event-panel');
 const results = document.getElementById('season-results');
+const episodeNav = document.getElementById('episode-nav');
+const pageHeading = document.getElementById('page-heading');
 const nameOf = id => byId(id).name;
 function node(tag, text, className) {
   const el = document.createElement(tag);
@@ -322,85 +384,100 @@ function revealPanel(e) {
   }
   return wrap;
 }
-function renderEvent() {
-  eventPanel.replaceChildren();
-  const e = season.history.at(-1);
-  if (!e) { eventPanel.append(node('h2','Tribe assignments')); return; }
-  const titles = {challenge:'Immunity Challenge', council:'Tribal Council', elimination:'Elimination', merge:'Merge', final:'Final Tribal Council', winner:'Winner'};
-  const previous=season.history.at(-2);
-  const resolvedCouncil=e.type==='elimination' && previous?.type==='council' && previous.rounds;
-  const resolvedFinal=e.type==='winner' && previous?.type==='final' && previous.rounds;
-  if(resolvedCouncil || resolvedFinal) {
-    eventPanel.append(node('h2',resolvedCouncil?'Tribal Council':'Final Tribal Council'));
-    eventPanel.append(revealPanel(previous));
-    if(resolvedCouncil) {
-      if(previous.method==='rocks'||previous.method==='fire') eventPanel.append(node('p',(previous.method==='rocks'?'Rock draw':'Fire-making') + ': ' +nameOf(e.id)+' loses.'));
-      eventPanel.append(node('p',nameOf(e.id)+', '+e.place+(e.place===3?'rd':'th')+' place','event-result'));
-      if(e.juror) eventPanel.append(node('p','Joins the jury.'));
-    } else {
-      eventPanel.append(node('p','Winner: '+nameOf(e.winner),'event-result'));
+
+function renderNavigation() {
+  const frontier=frontierOf(season);
+  const current=PAGES[selectedPage];
+  episodeNav.replaceChildren();
+  for(let round=1;round<=12;round++) {
+    const pages=PAGES.map((p,index)=>({...p,index})).filter(p=>p.round===round);
+    const available=pages.filter(p=>p.index<=frontier);
+    const group=node('div',null,'episode-group');
+    const button=node('button',round<=10?'Episode '+round:round===11?'Finale':'Results','episode-button');
+    button.type='button'; button.disabled=!available.length;
+    if(current.round===round) button.classList.add('selected-episode');
+    if(round!==12) button.setAttribute('aria-expanded',String(current.round===round));
+    button.addEventListener('click',()=>selectPage(available[0].index));
+    group.append(button);
+    if(current.round===round && round!==12) {
+      const sub=node('div',null,'episode-events');
+      for(const p of pages) {
+        const b=node('button',PAGE_LABELS[p.type],'episode-event');
+        b.type='button'; b.disabled=p.index>frontier;
+        if(p.index===selectedPage) b.setAttribute('aria-current','page');
+        b.addEventListener('click',()=>selectPage(p.index));
+        sub.append(b);
+      }
+      group.append(sub);
     }
-    return;
-  }
-  eventPanel.append(node('h2', titles[e.type]));
-  switch(e.type) {
-    case 'challenge':
-      eventPanel.append(node('p',(e.individual ? nameOf(e.winner) : e.winner) + ' wins immunity.', 'event-result'));
-      if (!e.individual) eventPanel.append(node('p',e.losing + ' attends Tribal Council.'));
-      break;
-    case 'council':
-      eventPanel.append(node('p',e.tribe));
-      if(e.rounds) { eventPanel.append(revealPanel(e)); break; }
-      eventPanel.append(votesPanel(e.ballots,'Votes'));
-      if (e.revotes.length) eventPanel.append(votesPanel(e.revotes,'Revote'));
-      if (e.method === 'rocks' || e.method === 'fire') eventPanel.append(node('p', (e.method === 'rocks' ? 'Rock draw' : 'Fire-making') + ': ' + nameOf(e.eliminated) + ' loses.'));
-      break;
-    case 'elimination':
-      eventPanel.append(node('p',nameOf(e.id) + ', ' + e.place + (e.place===3?'rd':'th') + ' place', 'event-result'));
-      if (e.juror) eventPanel.append(node('p','Joins the jury.'));
-      break;
-    case 'merge': eventPanel.append(node('p', e.count + ' contestants remaining.')); break;
-    case 'final': eventPanel.append(e.rounds?revealPanel(e):votesPanel(e.ballots,'Jury votes')); break;
-    case 'winner':
-      eventPanel.append(node('p',nameOf(e.winner), 'event-result'));
-      eventPanel.append(node('p',tally(e.ballots).map(v => nameOf(v.id) + ' ' + v.votes).join(', ')));
-      break;
+    episodeNav.append(group);
   }
 }
-function renderSeason() {
-  tribeList.replaceChildren();
-  for (const tribe of season.tribes) {
-    const section = node('section', null, 'tribe');
-    section.append(node('h2',tribe.name + ' (' + tribe.members.length + ')'));
-    const list = node('ul',null,'tribe-members');
-    for (const p of tribe.members) {
-      const immune = season.immunity && (season.immunity.type === 'individual' ? season.immunity.id === p.id : season.immunity.id === tribe.id);
-      list.append(contestantRow(p.id, immune ? 'Immune' : ''));
-    }
+function selectPage(index) {
+  if(!season||index<0||index>frontierOf(season)) return;
+  selectedPage=index; renderSeason();
+  pageHeading.focus({preventScroll:true});
+}
+function renderTribes(round) {
+  for(const tribe of tribesAt(season,round)) {
+    const section=node('section',null,'tribe');
+    section.append(node('h2',tribe.name));
+    const list=node('ul',null,'tribe-members cast-grid');
+    for(const id of tribe.members) list.append(contestantRow(id));
     section.append(list); tribeList.append(section);
   }
-  renderEvent();
-  results.replaceChildren();
-  if (season.eliminated.length || season.winner) {
-    results.append(node('h2',season.winner ? 'Final placements' : 'Eliminated'));
-    const list = node('ul',null,'tribe-members');
-    if (season.winner) {
-      list.append(contestantRow(season.winner,'1st'));
-      list.append(contestantRow(active(season).find(p => p.id !== season.winner).id,'2nd'));
+}
+function renderElimination(e,outcome) {
+  if(!outcome) return;
+  if(e.method==='rocks'||e.method==='fire')
+    eventPanel.append(node('p',(e.method==='rocks'?'Rock draw':'Fire-making')+': '+nameOf(outcome.id)+' loses.'));
+  eventPanel.append(node('p',nameOf(outcome.id)+', '+outcome.place+(outcome.place===3?'rd':'th')+' place','event-result'));
+  if(outcome.juror) eventPanel.append(node('p','Joins the jury.'));
+}
+function renderSeason() {
+  const p=PAGES[selectedPage], frontier=frontierOf(season);
+  renderNavigation();
+  pageHeading.textContent=p.round<=10?'Episode '+p.round:p.round===11?'Finale':'Results';
+  eventPanel.replaceChildren(); tribeList.replaceChildren(); results.replaceChildren();
+  eventPanel.hidden=p.type==='status'||p.type==='results';
+  tribeList.hidden=p.type!=='status';
+  results.hidden=p.type!=='results';
+  if(p.type==='status') renderTribes(p.round);
+  else if(p.type==='challenge') {
+    const e=eventOf(season,p.round,'challenge');
+    eventPanel.append(node('h2','Immunity Challenge'));
+    eventPanel.append(node('p',(e.individual?nameOf(e.winner):e.winner)+' wins immunity.','event-result'));
+    if(!e.individual) eventPanel.append(node('p',e.losing+' attends Tribal Council.'));
+  } else if(p.type==='council'||p.type==='final') {
+    const final=p.type==='final', e=eventOf(season,p.round,final?'final':'council');
+    const outcome=eventOf(season,p.round,final?'winner':'elimination');
+    eventPanel.append(node('h2',PAGE_LABELS[p.type]));
+    if(!final) eventPanel.append(node('p',e.tribe));
+    if(e.rounds) eventPanel.append(revealPanel(e));
+    else {
+      eventPanel.append(votesPanel(e.ballots,final?'Jury votes':'Votes'));
+      if(e.revotes?.length) eventPanel.append(votesPanel(e.revotes,'Revote'));
     }
-    for (const e of [...season.eliminated].reverse()) {
-      list.append(contestantRow(e.id, e.place + (e.place===3?'rd':'th') + (e.juror ? ' (Jury)' : '')));
-    }
+    if(final&&outcome) eventPanel.append(node('p','Winner: '+nameOf(outcome.winner),'event-result'));
+    if(!final) renderElimination(e,outcome);
+  } else if(p.type==='votes'||p.type==='jury-votes') {
+    const final=p.type==='jury-votes', e=eventOf(season,p.round,final?'final':'council');
+    eventPanel.append(node('h2','The Votes'));
+    const rounds=e.rounds||[{label:final?'Jury votes':'Votes',ballots:e.ballots},...(e.revotes?.length?[{label:'Revote',ballots:e.revotes}]:[])];
+    for(const r of rounds) eventPanel.append(votesPanel(r.ballots,r.label));
+    if(final) eventPanel.append(node('p','Winner: '+nameOf(season.winner),'event-result'));
+    else renderElimination(e,eventOf(season,p.round,'elimination'));
+  } else {
+    results.append(node('h2','Final placements'));
+    const list=node('ul',null,'tribe-members');
+    list.append(contestantRow(season.winner,'1st'),contestantRow(active(season).find(p=>p.id!==season.winner).id,'2nd'));
+    for(const e of [...season.eliminated].reverse()) list.append(contestantRow(e.id,e.place+(e.place===3?'rd':'th')+(e.juror?' (Jury)':'')));
     results.append(list);
   }
-  results.hidden = !results.childNodes.length;
-  const labels = {challenge:'Immunity Challenge',council:'Tribal Council',elimination:'Elimination',merge:'Merge',final:'Final Tribal Council',winner:'Winner'};
-  nextButton.disabled = season.next === 'complete';
-  const current=season.history.at(-1);
-  nextButton.textContent = season.next === 'complete' ? 'Season Complete' :
-    (['elimination','winner'].includes(season.next) && current?.rounds && current.revealed<revealTotal(current)) ? 'Read Vote' : 'Next Event: ' + labels[season.next];
+  const reading=selectedPage===frontier && (p.type==='council'&&season.next==='elimination'||p.type==='final'&&season.next==='winner');
+  nextButton.disabled=selectedPage===42;
+  nextButton.textContent=selectedPage===42?'Season Complete':reading?'Read Vote':'Next';
 }
-
 function inspectSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -434,6 +511,7 @@ function autosave() {
   }
 }
 function openSeason() {
+  selectedPage=frontierOf(season);
   renderSeason();
   landing.hidden = true; seasonScreen.hidden = false;
   nextButton.focus();
@@ -456,8 +534,10 @@ loadButton.addEventListener('click', () => {
   openSeason();
 });
 nextButton.addEventListener('click', () => {
-  if (!season || season.next === 'complete') return;
-  advance(season);
+  if (!season || selectedPage===42) return;
+  if(selectedPage<frontierOf(season)) { selectPage(selectedPage+1); return; }
+  stepPage(season);
+  selectedPage=frontierOf(season);
   autosave();
   renderSeason();
 });
