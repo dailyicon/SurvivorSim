@@ -258,8 +258,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 }
 
 #reload-save { margin-top:8px; border:1px solid var(--ink); background:var(--sand); color:var(--ink); border-radius:999px; padding:8px 16px; font:inherit; }
-.reading-votes .event-actions { position:fixed; bottom:0; left:0; right:0; display:flex; justify-content:center; padding:8px 0 max(8px,env(safe-area-inset-bottom)); background:var(--sand); z-index:8; }
-.reading-votes #next-event { margin:0; }
+.reading-votes .event-actions { position:fixed; bottom:0; left:0; right:0; display:flex; justify-content:center; padding:8px 0 max(8px,env(safe-area-inset-bottom)); background:transparent; pointer-events:none; z-index:8; }
+.reading-votes #next-event { margin:0; pointer-events:auto; }
 .reading-votes { padding-bottom:100px; }
 
 
