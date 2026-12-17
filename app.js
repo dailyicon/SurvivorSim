@@ -205,6 +205,7 @@ function validateSeason(s) {
       !Array.isArray(s.tribes) || !Array.isArray(s.eliminated) ||
       !Array.isArray(s.jury) || !Array.isArray(s.history)) return false;
   const phases = ['challenge','council','elimination','merge','final','winner','complete'];
+  if (s.initialTribes!==undefined && (!Array.isArray(s.initialTribes)||s.initialTribes.length!==2||s.initialTribes.some(t=>!Array.isArray(t)||t.length!==6))) return false;
   if (s.pageIndex!==undefined && (!Number.isInteger(s.pageIndex) || s.pageIndex<0 || s.pageIndex>42)) return false;
   if (!phases.includes(s.next) || !Number.isInteger(s.round) || s.round < 1 || s.round > 11 ||
       s.tribes.length !== (s.merged ? 1 : 2)) return false;
@@ -589,7 +590,7 @@ function renderSeason() {
   }
   const reading=selectedPage===frontier && (p.type==='council'&&season.next==='elimination'||p.type==='final'&&season.next==='winner');
   nextButton.disabled=selectedPage===42||saveConflict;
-  seasonScreen.classList.toggle('reading-votes',reading);
+  seasonScreen.classList.toggle('reading-votes',p.type==='council'||p.type==='final');
   reloadButton.hidden=!saveConflict;
   nextButton.textContent=selectedPage===42?'Season Complete':reading?'Read Vote':'Next';
 }
