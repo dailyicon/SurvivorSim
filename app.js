@@ -1,4 +1,4 @@
-// Survivor Simulator v0.20 — early dissent in vote reveals.
+// Survivor Simulator v0.21 — corrected halfway reveal rule.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -44,35 +44,36 @@ function topTargets(ballots) {
   const counts = tally(ballots);
   return counts.filter(c => c.votes === counts[0]?.votes).map(c => c.id);
 }
-// Randomize ballot reveals without clinching the result earlier than necessary.
-// Tied outcomes have no sole winner; their reveal order is entirely random.
+// Delay the decisive vote, without starting a contested urn with half
+// (rounded up for odd urns) of its ballots all naming the same person.
 function orderVotes(ballots, random = Math.random) {
   const counts = tally(ballots);
   if (!counts.length) return [];
   const winner = counts[0].id;
   const margin = counts[0].votes - (counts[1]?.votes || 0);
-  if (margin === 0) return shuffle(ballots, random).map(b => b.target);
-  // A lead larger than the number of unread votes clinches the result.
-  // Reserve only the minimum winning ballots needed to delay that moment.
-  // Keep the result undecided as long as possible, but show opposing votes
-  // before a single recipient reaches half of the urn.
-  let tailSize = Math.ceil(margin / 2);
-  const dissent = ballots.length - counts[0].votes;
-  if (dissent > 0) {
-    const half = Math.ceil(ballots.length / 2);
-    tailSize = Math.max(tailSize, counts[0].votes - (half - 1));
-    // A lone dissent must appear before the halfway position, not at it.
-    // Preserve both possible 2-1 orders in three-vote councils.
-    if (dissent === 1 && ballots.length >= 4)
-      tailSize = Math.max(tailSize, counts[0].votes - (half - 2));
-  }
+  const tailSize = margin > 0 ? Math.ceil(margin / 2) : 0;
   let reserved = 0;
   const prefix = [];
   for (const b of ballots) {
     if (b.target === winner && reserved < tailSize) reserved++;
     else prefix.push(b.target);
   }
-  return [...shuffle(prefix, random), ...Array(reserved).fill(winner)];
+  const tail = Array(reserved).fill(winner);
+  const half = Math.ceil(ballots.length / 2);
+  const validOpening = order => counts.length === 1 || half < 2 ||
+    order.slice(0,half).some(id => id !== order[0]);
+  let order;
+  for (let attempt = 0; attempt < 128; attempt++) {
+    order = [...shuffle(prefix,random), ...tail];
+    if (validOpening(order)) return order;
+  }
+  // Guaranteed fallback even if a supplied random generator repeats itself.
+  const opposing = order.findIndex((id,i)=>i>=half && i<prefix.length && id!==order[0]);
+  if (opposing>=0) {
+    const slot=Math.floor(random()*half);
+    [order[slot],order[opposing]]=[order[opposing],order[slot]];
+  }
+  return order;
 }
 function makeRevealRound(label, ballots, random) {
   return {label, ballots, order:orderVotes(ballots,random)};
