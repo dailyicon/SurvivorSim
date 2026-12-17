@@ -1,4 +1,4 @@
-/* v0.8: illustrated desert landing background. */
+/* v0.9: restrained desert atmosphere; no constructed scenery. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -25,7 +25,7 @@ body {
   place-items: center;
   padding: 24px;
   text-align: center;
-  background: var(--sand) url('./assets/desert-landscape.svg') center bottom / cover no-repeat;
+  background: linear-gradient(180deg, #F4E8D2 0%, #F4E8D2 51%, #EFDCC0 77%, #E4C69A 100%);
 }
 
 .landing-content {
