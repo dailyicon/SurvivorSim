@@ -1,4 +1,4 @@
-/* v0.9: restrained desert atmosphere; no constructed scenery. */
+/* v0.10: first test season setup. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -129,4 +129,63 @@ body {
 .main-menu button:disabled {
   opacity: 1;
   cursor: default;
+}
+
+[hidden] { display: none !important; }
+button:not(:disabled) { cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.main-menu button:not(:disabled):hover { filter: brightness(.95); }
+
+.season-screen {
+  box-sizing: border-box;
+  min-height: 100vh;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 28px 24px;
+}
+.season-header {
+  text-align: center;
+  margin-bottom: 32px;
+}
+.season-header h1 { margin: 24px 0 4px; font-size: 1.8rem; }
+.season-header p { margin: 0; }
+#back-home {
+  display: block;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+}
+.tribe-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.tribe { border-top: 3px solid var(--teal); }
+.tribe:first-child { border-color: var(--rust); }
+.tribe h2 { font-size: 1.15rem; margin: 12px 0; }
+.tribe-members { list-style: none; padding: 0; margin: 0; }
+.tribe-members li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #D9C8A9;
+}
+.contestant-swatch {
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid #345D5860;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+@media (max-width: 480px) {
+  .season-screen { padding: 18px 16px; }
+  .tribe-list { gap: 12px; }
+  .tribe-members li { gap: 7px; font-size: .9rem; }
+  .contestant-swatch { width: 27px; height: 27px; flex-basis: 27px; }
 }
