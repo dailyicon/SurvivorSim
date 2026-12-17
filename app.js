@@ -1,4 +1,4 @@
-// Survivor Simulator v0.13 — streamlined season header.
+// Survivor Simulator v0.15 — final-three sole vote.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -47,6 +47,11 @@ function topTargets(ballots) {
 function council(members, immune, random) {
   const ids = members.map(p => p.id);
   const eligible = ids.filter(id => id !== immune);
+  // At final three, only the individual immunity winner casts a vote.
+  if (ids.length === 3 && ids.includes(immune)) {
+    const target = pick(eligible, random);
+    return {ballots: [{voter: immune, target}], revotes: [], eliminated: target, method: 'vote'};
+  }
   const ballots = ids.map(voter => ({voter, target: pick(eligible.filter(id => id !== voter), random)}));
   let tied = topTargets(ballots);
   if (tied.length === 1) return {ballots, revotes: [], eliminated: tied[0], method: 'vote'};
