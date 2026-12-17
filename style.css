@@ -1,4 +1,4 @@
-/* v0.6: Winged Signage logo composition. */
+/* v0.7: Double-trim capsule menu buttons. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -86,20 +86,31 @@ body {
 
 .main-menu {
   display: grid;
-  gap: 8px;
-  width: min(100%, 200px);
+  gap: 10px;
+  width: min(100%, 224px);
 }
 
 .main-menu button {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 16px;
-  border: 1px solid var(--ink);
-  border-radius: 3px;
+  position: relative;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
   background: var(--sand);
   color: var(--ink);
   font: inherit;
+  font-weight: 600;
+}
+
+.main-menu button::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .main-menu button:first-child {
