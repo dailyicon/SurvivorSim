@@ -1,4 +1,4 @@
-// Survivor Simulator v0.24 — full-resolution menu artwork.
+// Survivor Simulator v0.26 — start new seasons without overwrite confirmation.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -650,7 +650,6 @@ function openSeason() {
 }
 newButton.addEventListener('click', () => {
   const entry = refreshMenu();
-  if (entry.raw !== null && !window.confirm('Replace the saved season?')) return;
   lastSavedRaw = entry.raw;
   saveConflict=false;
   season = createTestSeason();
