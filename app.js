@@ -1,4 +1,4 @@
-// Survivor Simulator v0.31: lower alliance formation odds and hide inactive alliances.
+// Survivor Simulator v0.32: hide eliminated members in alliance lists.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -663,11 +663,7 @@ function renderAllianceEvents(round) {
       heading.append(node('span',locations.join(', '),'alliance-location'));
       row.append(heading);
       const list=node('ul',null,'tribe-members alliance-members');
-      for(const id of a.members){
-        const item=contestantRow(id);
-        if(!present.has(id)){item.classList.add('alliance-out');item.setAttribute('aria-label',nameOf(id)+', eliminated');}
-        list.append(item);
-      }
+      for(const id of living) list.append(contestantRow(id));
       row.append(list);section.append(row);
     }
     eventPanel.append(section);
