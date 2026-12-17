@@ -1,4 +1,4 @@
-// Survivor Simulator v0.30: temporary alliance experiment.
+// Survivor Simulator v0.31: lower alliance formation odds and hide inactive alliances.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -164,7 +164,7 @@ function advanceEvent(s, random = Math.random) {
       let number=alliancesAt(s).length;
       const alliances=[];
       for(const tribe of s.tribes) {
-        const members=tribe.members.filter(()=>random()<0.5).map(p=>p.id);
+        const members=tribe.members.filter(()=>random()<0.4).map(p=>p.id);
         if(members.length>1)alliances.push({number:++number,tribe:tribe.id,members});
       }
       event={type:'events',round,alliances};
@@ -647,7 +647,7 @@ function renderAllianceEvents(round) {
   const e=eventOf(season,round,'events');
   const tribes=tribesAt(season,round);
   const present=new Map(tribes.flatMap(t=>t.members.map(id=>[id,t.name])));
-  const history=alliancesAt(season,round);
+  const history=alliancesAt(season,round).filter(a=>a.members.filter(id=>present.has(id)).length>=2);
   const fresh=new Set(e.alliances.map(a=>a.number));
   eventPanel.append(node('h2','Events'));
   function group(label,items) {
@@ -660,7 +660,7 @@ function renderAllianceEvents(round) {
       heading.append(node('strong','Alliance '+a.number));
       const living=a.members.filter(id=>present.has(id));
       const locations=[...new Set(living.map(id=>present.get(id)))];
-      heading.append(node('span',living.length<2?'Inactive':locations.join(', '),'alliance-location'));
+      heading.append(node('span',locations.join(', '),'alliance-location'));
       row.append(heading);
       const list=node('ul',null,'tribe-members alliance-members');
       for(const id of a.members){
