@@ -1,4 +1,4 @@
-// Survivor Simulator v0.22 — bug fixes and historical consistency.
+// Survivor Simulator v0.24 — full-resolution menu artwork.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -702,3 +702,13 @@ window.addEventListener('beforeunload', event => {
   if (season && !saved && !saveConflict) { event.preventDefault(); event.returnValue = ''; }
 });
 refreshMenu();
+
+/* Keep the original working menu visible until the artwork is loaded. */
+const menuArt = document.getElementById('menu-art');
+if (menuArt) {
+  const showMenuArt = () => {
+    if (menuArt.naturalWidth > 0) menuArt.parentElement.classList.add('art-ready');
+  };
+  menuArt.addEventListener('load',showMenuArt);
+  if (menuArt.complete) showMenuArt();
+}

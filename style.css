@@ -1,4 +1,4 @@
-/* v0.23: illustrated main menu. */
+/* v0.24: original full-resolution menu artwork. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -262,50 +262,50 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .reading-votes #next-event { margin:0; }
 .reading-votes { padding-bottom:100px; }
 
-/* Main menu only. The illustrated background is a raster asset;
-   menu buttons remain real HTML controls. */
-.landing {
-  position: relative;
-  background: #EAC28B url('./assets/desert-menu.webp') center center / cover no-repeat;
+
+/* Exact approved artwork; real accessible buttons aligned to the image. */
+.landing { position:relative; overflow:hidden; background:linear-gradient(#e8b274,#f6dca9 55%,#a94b26); }
+.menu-art { display:none; }
+.landing:has(.art-ready) { padding:0; }
+.landing-content.art-ready {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:max(100vw,calc(100vh * 1.83542857));
+  width:max(100vw,calc(100dvh * 1.83542857));
+  aspect-ratio:1606 / 875; display:block;
 }
-.landing::before {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border: 1px solid #9B4B2C88;
-  border-radius: 16px;
-  pointer-events: none;
+.art-ready .menu-art { display:block; width:100%; height:100%; position:absolute; inset:0; pointer-events:none; }
+.art-ready .brand {
+  position:absolute; width:1px; height:1px; overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap;
 }
-.landing-content {
-  position: relative;
-  max-width: 720px;
-  gap: 12px;
-  transform: translateY(-3vh);
+.art-ready .main-menu {
+  position:absolute; inset:0; display:block; width:100%; height:100%;
+  pointer-events:none;
 }
-.landing .brand { width: min(100%, 540px); }
-.landing h1 {
-  font-family: 'Lobster', Georgia, serif;
-  font-size: clamp(2rem, 9vw, 4.6rem);
-  font-weight: 400;
-  font-style: normal;
-  letter-spacing: 0;
-  color: #A8451F;
-  transform: translateY(-2%);
+.art-ready .main-menu button {
+  position:absolute; left:35.1%; width:29.8%; height:10.2%;
+  min-height:0; padding:0; border:0; border-radius:999px;
+  background:transparent; color:transparent; pointer-events:auto;
+  box-sizing:border-box;
 }
-.landing h1 .title-main { text-transform: none; -webkit-text-stroke: 0; }
-.landing h1 .title-sub {
-  font-family: var(--font-ui);
-  font-size: .29em;
-  letter-spacing: .30em;
-  margin-top: 5px;
+.art-ready .main-menu button::after { content:none; }
+.art-ready .main-menu button:nth-child(1) { top:50.06%; background:transparent; color:transparent; }
+.art-ready .main-menu button:nth-child(2) { top:61.94%; background:transparent; color:transparent; }
+.art-ready .main-menu button:nth-child(3) { top:73.83%; }
+.art-ready .main-menu button:not(:disabled):hover { background:#ffffff20; filter:none; }
+.art-ready .main-menu button:not(:disabled):active { background:#00000015; }
+.art-ready .main-menu button:focus-visible { outline:3px solid #345D58; outline-offset:3px; }
+.art-ready #menu-notice:not(:empty) {
+  position:absolute; z-index:1; left:50%; top:85.6%; transform:translateX(-50%);
+  max-width:75%; margin:0; padding:5px 10px; border-radius:4px;
+  background:var(--sand); color:#8c3a22;
 }
-@media (max-width: 480px) {
-  .landing-content { transform: none; }
-  .landing .brand { width: min(100%, 440px); }
-  .landing h1 { font-size: clamp(2.2rem, 10vw, 3.8rem); }
+body:has(.landing:not([hidden]) .art-ready) .version-counter {
+  background:transparent; color:var(--cream); text-shadow:0 1px 3px #59280d;
 }
-@media (max-height: 480px) and (orientation: landscape) {
-  .landing-content { transform:none; gap:0; }
-  .landing .brand { width:min(100%, 350px); }
-  .landing h1 { font-size:2.8rem; }
+@media(max-aspect-ratio: 6/5) {
+  .landing-content.art-ready { width:180vw; }
+}
+@media(max-height: 350px) and (orientation:landscape) {
+  .landing-content.art-ready { width:100vw; }
 }
