@@ -1,4 +1,4 @@
-/* v0.22: stable vote controls. */
+/* v0.23: illustrated main menu. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -261,3 +261,51 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .reading-votes .event-actions { position:fixed; bottom:0; left:0; right:0; display:flex; justify-content:center; padding:8px 0 max(8px,env(safe-area-inset-bottom)); background:var(--sand); z-index:8; }
 .reading-votes #next-event { margin:0; }
 .reading-votes { padding-bottom:100px; }
+
+/* Main menu only. The illustrated background is a raster asset;
+   menu buttons remain real HTML controls. */
+.landing {
+  position: relative;
+  background: #EAC28B url('./assets/desert-menu.webp') center center / cover no-repeat;
+}
+.landing::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px solid #9B4B2C88;
+  border-radius: 16px;
+  pointer-events: none;
+}
+.landing-content {
+  position: relative;
+  max-width: 720px;
+  gap: 12px;
+  transform: translateY(-3vh);
+}
+.landing .brand { width: min(100%, 540px); }
+.landing h1 {
+  font-family: 'Lobster', Georgia, serif;
+  font-size: clamp(2rem, 9vw, 4.6rem);
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: 0;
+  color: #A8451F;
+  transform: translateY(-2%);
+}
+.landing h1 .title-main { text-transform: none; -webkit-text-stroke: 0; }
+.landing h1 .title-sub {
+  font-family: var(--font-ui);
+  font-size: .29em;
+  letter-spacing: .30em;
+  margin-top: 5px;
+}
+@media (max-width: 480px) {
+  .landing-content { transform: none; }
+  .landing .brand { width: min(100%, 440px); }
+  .landing h1 { font-size: clamp(2.2rem, 10vw, 3.8rem); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .landing-content { transform:none; gap:0; }
+  .landing .brand { width:min(100%, 350px); }
+  .landing h1 { font-size:2.8rem; }
+}
