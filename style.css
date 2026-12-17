@@ -1,4 +1,4 @@
-/* v0.10: first test season setup. */
+/* v0.11: randomized event progression. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -189,3 +189,17 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
   .tribe-members li { gap: 7px; font-size: .9rem; }
   .contestant-swatch { width: 27px; height: 27px; flex-basis: 27px; }
 }
+
+.event-panel { border-top: 1px solid var(--gold); border-bottom: 1px solid var(--gold); padding: 16px 0; }
+.event-panel h2, #season-results h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.event-panel p { margin: 6px 0; }
+.event-result { font-weight: 700; font-size: 1.2rem; }
+#next-event { display: block; margin: 16px auto 28px; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: var(--cream); padding: 12px 20px; font: inherit; max-width: 100%; }
+#next-event:disabled { opacity: .65; }
+.vote-panel { margin: 14px 0; }
+.vote-panel h3 { font-size: .95rem; margin: 0 0 6px; }
+.vote-summary { font-weight: 700; }
+.ballot-list { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 4px 12px; font-size: .9rem; }
+.member-detail { margin-left: auto; font-size: .78rem; text-align: right; }
+#season-results { margin-top: 32px; border-top: 1px solid var(--gold); padding-top: 16px; }
+@media(max-width:480px) { .tribe-list { grid-template-columns: 1fr; } }
