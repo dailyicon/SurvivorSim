@@ -1,4 +1,4 @@
-/* v0.4: Sun-Faded Desert palette; typography and shapes remain provisional. */
+/* v0.5: Googie-inspired display title and TeX Gyre Adventor interface. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -6,11 +6,13 @@
   --teal: #527A73;
   --gold: #D9B67E;
   --cream: #FFF9ED;
+  --font-ui: 'TeXGyreAdventor', 'Century Gothic', system-ui, sans-serif;
+  --font-display: 'Arial Black', 'Arial', sans-serif;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   background: var(--sand);
   color: var(--ink);
 }
@@ -35,8 +37,30 @@ body {
 
 .landing h1 {
   margin: 0;
-  font-size: 2rem;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 7vw, 3.5rem);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  color: var(--rust);
+}
+
+.landing h1 .title-main {
+  display: block;
+  text-transform: uppercase;
+}
+
+.landing h1 .title-sub {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-ui);
+  font-size: 0.36em;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: var(--ink);
+  text-transform: uppercase;
 }
 
 .main-menu {
