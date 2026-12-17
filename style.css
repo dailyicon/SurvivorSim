@@ -1,4 +1,4 @@
-/* v0.13: streamlined season header. */
+/* v0.14: hide visible scrollbars while preserving scrolling. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -215,3 +215,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .season-screen { padding-bottom: 48px; }
 .save-notice { font-size: .82rem; color: #8C3A22; margin: 8px 0 0; }
 .save-notice:empty { display: none; }
+
+/* Keep content scrollable without visible scrollbar tracks or thumbs. */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
