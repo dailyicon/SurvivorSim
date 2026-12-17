@@ -1,7 +1,18 @@
-/* v0.3: vertical main menu; visual identity is undecided. */
+/* v0.4: Sun-Faded Desert palette; typography and shapes remain provisional. */
+:root {
+  --sand: #F4E8D2;
+  --ink: #345D58;
+  --rust: #BE542B;
+  --teal: #527A73;
+  --gold: #D9B67E;
+  --cream: #FFF9ED;
+}
+
 body {
   margin: 0;
   font-family: system-ui, sans-serif;
+  background: var(--sand);
+  color: var(--ink);
 }
 
 .landing {
@@ -39,11 +50,23 @@ body {
   width: 100%;
   min-height: 40px;
   padding: 8px 16px;
-  border: 1px solid #bcbcbc;
+  border: 1px solid var(--ink);
   border-radius: 3px;
-  background: #fff;
-  color: #444;
+  background: var(--sand);
+  color: var(--ink);
   font: inherit;
+}
+
+.main-menu button:first-child {
+  background: var(--rust);
+  border-color: var(--rust);
+  color: var(--cream);
+}
+
+.main-menu button:nth-child(2) {
+  background: var(--teal);
+  border-color: var(--ink);
+  color: var(--cream);
 }
 
 .main-menu button:disabled {
