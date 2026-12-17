@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Survivor Simulator</title>
   <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/tex-gyre-adventor">
-  <link rel="stylesheet" href="./style.css?v=0.17">
-  <script src="./app.js?v=0.17" defer></script>
+  <link rel="stylesheet" href="./style.css?v=0.18">
+  <script src="./app.js?v=0.18" defer></script>
 </head>
 <body>
   <main class="landing">
@@ -34,11 +34,17 @@
       <button type="button" id="back-home">Back to menu</button>
       <p class="save-notice" id="save-notice" role="status"></p>
     </header>
-    <div class="event-panel" id="event-panel" aria-live="polite"></div>
-    <button type="button" id="next-event">Next Event</button>
-    <div class="tribe-list" id="tribe-list"></div>
-    <section id="season-results" hidden></section>
+    <div class="episode-layout">
+      <nav id="episode-nav" class="episode-nav" aria-label="Episodes"></nav>
+      <div class="episode-content">
+        <h1 id="page-heading" tabindex="-1"></h1>
+        <div class="event-panel" id="event-panel" aria-live="polite"></div>
+        <div class="tribe-list" id="tribe-list"></div>
+        <section id="season-results" hidden></section>
+        <button type="button" id="next-event">Next</button>
+      </div>
+    </div>
   </main>
-  <footer class="version-counter" aria-label="Version 0.17">v0.17</footer>
+  <footer class="version-counter" aria-label="Version 0.18">v0.18</footer>
 </body>
 </html>
