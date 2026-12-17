@@ -1,4 +1,4 @@
-// Survivor Simulator v0.11 — randomized season engine.
+// Survivor Simulator v0.12 — local autosaving.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -129,11 +129,82 @@ function advance(s, random = Math.random) {
   return event;
 }
 
+const SAVE_KEY = 'survivor-sim-season';
+const SAVE_SCHEMA = 1;
+function validateSeason(s) {
+  if (!s || typeof s !== 'object' || typeof s.merged !== 'boolean' ||
+      !Array.isArray(s.tribes) || !Array.isArray(s.eliminated) ||
+      !Array.isArray(s.jury) || !Array.isArray(s.history)) return false;
+  const phases = ['challenge','council','elimination','merge','final','winner','complete'];
+  if (!phases.includes(s.next) || !Number.isInteger(s.round) || s.round < 1 || s.round > 11 ||
+      s.tribes.length !== (s.merged ? 1 : 2)) return false;
+  const ids = s.merged ? ['merged'] : ['tribe-1','tribe-2'];
+  if (!s.tribes.every((t,i) => t && t.id === ids[i] && typeof t.name === 'string' &&
+      Array.isArray(t.members) && t.members.length && t.members.every(p => p && byId(p.id) &&
+      p.name === byId(p.id).name && p.color === byId(p.id).color))) return false;
+  const living = active(s).map(p=>p.id);
+  const dead = s.eliminated.map(e=>e?.id);
+  if (living.length < 2 || new Set([...living,...dead]).size !== 12 ||
+      living.length + dead.length !== 12 || !dead.every(id=>byId(id))) return false;
+  if (!s.eliminated.every((e,i)=>e.place === 12-i && e.juror === (e.place<=9)) ||
+      JSON.stringify(s.jury) !== JSON.stringify(s.eliminated.filter(e=>e.juror).map(e=>e.id)) ||
+      s.round !== dead.length+1) return false;
+  const validBallots = b => Array.isArray(b) && b.every(v=>v && byId(v.voter) && byId(v.target));
+  const validCouncil = e => e && byId(e.eliminated) && validBallots(e.ballots) && validBallots(e.revotes) &&
+      ['vote','revote','rocks','fire'].includes(e.method);
+  if (['council','elimination'].includes(s.next)) {
+    const im = s.immunity;
+    if (!im || (s.merged ? im.type !== 'individual' || !living.includes(im.id)
+      : im.type !== 'tribal' || !ids.includes(im.id) || !ids.includes(im.losing) || im.id===im.losing)) return false;
+  } else if (s.immunity !== null) return false;
+  if (s.next === 'elimination') {
+    if (!validCouncil(s.pending) || !s.tribes.find(t=>t.id===s.pending.tribe)?.members.some(p=>p.id===s.pending.eliminated) ||
+        (s.merged && s.pending.eliminated===s.immunity.id)) return false;
+  } else if (s.next === 'winner') {
+    if (!s.pending || !living.includes(s.pending.winner) || !validBallots(s.pending.ballots) ||
+        s.pending.ballots.length !== 7) return false;
+  } else if (s.pending !== null) return false;
+  if (s.next==='complete' ? !living.includes(s.winner) : s.winner!==null) return false;
+  if (['final','winner','complete'].includes(s.next) && (living.length!==2 || s.jury.length!==7)) return false;
+  if (s.next==='merge' && (s.merged || living.length!==8)) return false;
+  if (s.next==='challenge' && living.length<=2) return false;
+  if (!s.history.every(e=>{
+    if (!e || !Number.isInteger(e.round)) return false;
+    switch(e.type) {
+      case 'challenge': return typeof e.individual==='boolean' && (e.individual ? !!byId(e.winner) : typeof e.winner==='string' && typeof e.losing==='string');
+      case 'council': return validCouncil(e) && typeof e.tribe==='string';
+      case 'elimination': return !!byId(e.id) && Number.isInteger(e.place) && typeof e.juror==='boolean';
+      case 'merge': return e.count===8;
+      case 'final': return validBallots(e.ballots) && e.ballots.length===7;
+      case 'winner': return !!byId(e.winner) && !!byId(e.runnerUp) && validBallots(e.ballots);
+      default: return false;
+    }
+  })) return false;
+  const expectedPrevious = {council:'challenge', elimination:'council', merge:'elimination', final:'elimination', winner:'final', complete:'winner'};
+  if (expectedPrevious[s.next] && s.history.at(-1)?.type!==expectedPrevious[s.next]) return false;
+  if (s.next==='challenge' && s.history.length && !['elimination','merge'].includes(s.history.at(-1).type)) return false;
+  return true;
+}
+function encodeSave(s) { return JSON.stringify({schema:SAVE_SCHEMA, season:s}); }
+function decodeSave(raw) {
+  if (raw===null) return null;
+  try {
+    const data=JSON.parse(raw);
+    if (data?.schema!==SAVE_SCHEMA || !validateSeason(data.season)) return null;
+    return data.season;
+  } catch { return null; }
+}
+
 let season = null;
 const landing = document.querySelector('.landing');
 const seasonScreen = document.getElementById('season-screen');
 const tribeList = document.getElementById('tribe-list');
 const newButton = document.getElementById('new-season');
+const loadButton = document.getElementById('load-season');
+const saveNotice = document.getElementById('save-notice');
+const menuNotice = document.getElementById('menu-notice');
+let lastSavedRaw = null;
+let saved = false;
 const nextButton = document.getElementById('next-event');
 const eventPanel = document.getElementById('event-panel');
 const status = document.getElementById('season-status');
@@ -226,20 +297,79 @@ function renderSeason() {
   nextButton.disabled = season.next === 'complete';
   nextButton.textContent = season.next === 'complete' ? 'Season Complete' : 'Next Event: ' + labels[season.next];
 }
-newButton.addEventListener('click', () => {
-  season = createTestSeason();
+
+function inspectSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return {raw, season:decodeSave(raw), available:true};
+  } catch { return {raw:null, season:null, available:false}; }
+}
+function refreshMenu() {
+  const entry = inspectSave();
+  loadButton.disabled = !entry.season;
+  menuNotice.textContent = !entry.available ? 'Local storage unavailable.' :
+    entry.raw !== null && !entry.season ? 'Saved season could not be loaded.' : '';
+  return entry;
+}
+function autosave() {
+  try {
+    if (localStorage.getItem(SAVE_KEY) !== lastSavedRaw) {
+      saved = false;
+      saveNotice.textContent = 'Save changed in another tab. Progress not saved.';
+      return false;
+    }
+    const raw = encodeSave(season);
+    localStorage.setItem(SAVE_KEY,raw);
+    lastSavedRaw = raw;
+    saved = true;
+    saveNotice.textContent = '';
+    return true;
+  } catch {
+    saved = false;
+    saveNotice.textContent = 'Autosave unavailable. Progress not saved.';
+    return false;
+  }
+}
+function openSeason() {
   renderSeason();
   landing.hidden = true; seasonScreen.hidden = false;
   document.getElementById('season-heading').focus();
+}
+newButton.addEventListener('click', () => {
+  const entry = refreshMenu();
+  if (entry.raw !== null && !window.confirm('Replace the saved season?')) return;
+  lastSavedRaw = entry.raw;
+  season = createTestSeason();
+  autosave();
+  openSeason();
+});
+loadButton.addEventListener('click', () => {
+  const entry = refreshMenu();
+  if (!entry.season) return;
+  season = entry.season;
+  lastSavedRaw = entry.raw;
+  saved = true;
+  saveNotice.textContent = '';
+  openSeason();
 });
 nextButton.addEventListener('click', () => {
   if (!season || season.next === 'complete') return;
   advance(season);
+  autosave();
   renderSeason();
 });
 document.getElementById('back-home').addEventListener('click', () => {
-  if (season && season.next !== 'complete' && !window.confirm('Leave this unsaved season?')) return;
+  if (season && !saved && !autosave() && !window.confirm('Leave without saving this progress?')) return;
   season = null;
   tribeList.replaceChildren(); eventPanel.replaceChildren(); results.replaceChildren();
-  seasonScreen.hidden = true; landing.hidden = false; newButton.focus();
+  seasonScreen.hidden = true; landing.hidden = false;
+  refreshMenu(); newButton.focus();
 });
+window.addEventListener('storage', event => {
+  if (event.key !== SAVE_KEY && event.key !== null) return;
+  if (!season) refreshMenu();
+});
+window.addEventListener('beforeunload', event => {
+  if (season && !saved) { event.preventDefault(); event.returnValue = ''; }
+});
+refreshMenu();
