@@ -348,3 +348,6 @@ body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) .version-cou
 #saved-notice { text-align:center; color:var(--ink); }
 #saved-notice:empty { display:none; }
 @media(max-width:420px) { .saved-screen { padding:18px 16px 48px; } .saved-actions { gap:3px; } .saved-screen .saved-open { padding:7px 12px; } }
+
+/* v0.29: seasonal tribe headings use their assigned colors. */
+.tribe h2 { font-weight:700; }
