@@ -311,7 +311,7 @@ body:has(.landing:not([hidden]) .art-ready) .version-counter {
 }
 
 /* v0.25: quiet desert landscape for gameplay screens only. */
-body:has(.season-screen:not([hidden])) {
+body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) {
   background-color: #F8E4C8;
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.085'/%3E%3C/svg%3E"),
@@ -323,11 +323,28 @@ body:has(.season-screen:not([hidden])) {
   background-repeat: repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
-body:has(.season-screen:not([hidden])) .version-counter {
+body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) .version-counter {
   background: transparent;
 }
 @media(max-width:600px) {
-  body:has(.season-screen:not([hidden])) {
+  body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) {
     background-size:180px 180px,100% 100%,100% 100%,850px 24vh;
   }
 }
+
+/* v0.28: saved season selection */
+.saved-screen { box-sizing:border-box; min-height:100dvh; max-width:780px; margin:auto; padding:28px 24px 48px; }
+.saved-screen h1 { font-size:1.55rem; text-align:center; margin:24px 0; }
+.saved-screen button { border:1px solid var(--ink); border-radius:999px; background:transparent; color:var(--ink); font:inherit; padding:8px 16px; }
+#saved-list { display:grid; gap:0; }
+.saved-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--gold); }
+.saved-info { min-width:0; }
+.saved-info h2 { font-size:1.1rem; margin:0 0 4px; }
+.saved-info p { margin:0; font-size:.85rem; overflow-wrap:anywhere; }
+.saved-actions { display:flex; gap:8px; align-items:center; flex-shrink:0; }
+.saved-screen .saved-open { background:var(--ink); color:var(--cream); }
+.saved-screen .saved-open:disabled { opacity:.5; }
+.saved-screen .saved-delete { border-color:transparent; color:var(--rust); font-size:.85rem; padding:8px; }
+#saved-notice { text-align:center; color:var(--ink); }
+#saved-notice:empty { display:none; }
+@media(max-width:420px) { .saved-screen { padding:18px 16px 48px; } .saved-actions { gap:3px; } .saved-screen .saved-open { padding:7px 12px; } }

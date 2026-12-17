@@ -1,4 +1,4 @@
-// Survivor Simulator v0.26 — start new seasons without overwrite confirmation.
+// Survivor Simulator v0.28 — multiple saved seasons and keyboard progression.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -436,6 +436,11 @@ const newButton = document.getElementById('new-season');
 const loadButton = document.getElementById('load-season');
 const saveNotice = document.getElementById('save-notice');
 const menuNotice = document.getElementById('menu-notice');
+const SLOT_PREFIX=SAVE_KEY+':';
+let currentKey=null, currentMeta=null;
+const savedScreen=document.getElementById('saved-screen');
+const savedList=document.getElementById('saved-list');
+const savedNotice=document.getElementById('saved-notice');
 let lastSavedRaw = null;
 let saved = false;
 let saveConflict = false;
@@ -594,18 +599,69 @@ function renderSeason() {
   reloadButton.hidden=!saveConflict;
   nextButton.textContent=selectedPage===42?'Season Complete':reading?'Read Vote':'Next';
 }
-function inspectSave() {
+function slotKey(key) { return typeof key==='string'&&(key===SAVE_KEY||key.startsWith(SLOT_PREFIX)); }
+function inspectSave(key=currentKey) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    return {raw, season:decodeSave(raw), available:true};
-  } catch { return {raw:null, season:null, available:false}; }
+    const raw=key?localStorage.getItem(key):null;
+    const state=decodeSave(raw);
+    let data=null;
+    try { data=JSON.parse(raw); } catch {}
+    const m=data?.meta;
+    const number=Number.isSafeInteger(m?.number)&&m.number>0?m.number:key===SAVE_KEY?1:null;
+    const meta={number,created:Number.isFinite(m?.created)?m.created:0,updated:Number.isFinite(m?.updated)?m.updated:0};
+    return {key,raw,season:state,meta,available:true};
+  } catch { return {key,raw:null,season:null,meta:null,available:false}; }
+}
+function scanSaves() {
+  try {
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++) { const k=localStorage.key(i);if(slotKey(k))keys.push(k); }
+    const entries=[...new Set(keys)].map(k=>inspectSave(k)).filter(e=>e.raw!==null);
+    entries.sort((a,b)=>(b.meta?.number||0)-(a.meta?.number||0)||(b.meta?.created||0)-(a.meta?.created||0)||a.key.localeCompare(b.key));
+    return {entries,available:true};
+  } catch {return {entries:[],available:false};}
 }
 function refreshMenu() {
-  const entry = inspectSave();
-  loadButton.disabled = !entry.season;
-  menuNotice.textContent = !entry.available ? 'Local storage unavailable.' :
-    entry.raw !== null && !entry.season ? 'Saved season could not be loaded.' : '';
-  return entry;
+  const scan=scanSaves();
+  loadButton.disabled=!scan.entries.length;
+  menuNotice.textContent=!scan.available?'Local storage unavailable.':'';
+  return scan;
+}
+function slotName(entry) {
+  return entry.meta?.number?'Season '+entry.meta.number:'Saved season';
+}
+function renderSavedList() {
+  const {entries,available}=refreshMenu();
+  savedList.replaceChildren();
+  savedNotice.textContent=!available?'Local storage unavailable.':!entries.length?'No saved seasons.':'';
+  for(const entry of entries) {
+    const item=node('div',null,'saved-row');
+    const info=node('div',null,'saved-info');
+    info.append(node('h2',slotName(entry)));
+    let detail='Save unavailable';
+    if(entry.season) {
+      const s=entry.season, p=PAGES[frontierOf(s)];
+      detail=s.next==='complete'?'Completed — Winner: '+nameOf(s.winner):
+        (p.round<=10?'Episode '+p.round:'Finale')+' — '+PAGE_LABELS[p.type];
+    }
+    info.append(node('p',detail));
+    const actions=node('div',null,'saved-actions');
+    const open=node('button','Load','saved-open');
+    open.type='button';open.disabled=!entry.season;
+    open.setAttribute('aria-label','Load '+slotName(entry));
+    open.addEventListener('click',()=>loadSlot(entry.key));
+    const remove=node('button','Delete','saved-delete');remove.type='button';
+    remove.setAttribute('aria-label','Delete '+slotName(entry));
+    remove.addEventListener('click',()=>{
+      if(!window.confirm('Delete '+slotName(entry)+'?'))return;
+      try {
+        if(localStorage.getItem(entry.key)!==entry.raw){renderSavedList();savedNotice.textContent='Season changed. Try again.';return;}
+        localStorage.removeItem(entry.key);
+        renderSavedList();
+      } catch {savedNotice.textContent='Could not delete season.';}
+    });
+    actions.append(open,remove);item.append(info,actions);savedList.append(item);
+  }
 }
 function markConflict() {
   saveConflict=true;
@@ -616,61 +672,60 @@ function markConflict() {
 function checkConflict() {
   if(saveConflict)return true;
   try {
-    if(localStorage.getItem(SAVE_KEY)!==lastSavedRaw) {
+    if(localStorage.getItem(currentKey)!==lastSavedRaw) {
       markConflict();return true;
     }
-  } catch { /* unavailable storage is handled by autosave */ }
+  } catch {}
   return false;
 }
 function autosave() {
   try {
-    if (localStorage.getItem(SAVE_KEY) !== lastSavedRaw) {
-      saved = false;
-      markConflict();
-      return false;
+    if (localStorage.getItem(currentKey) !== lastSavedRaw) {
+      saved=false;markConflict();return false;
     }
-    const raw = encodeSave(season);
-    localStorage.setItem(SAVE_KEY,raw);
-    lastSavedRaw = raw;
-    saved = true;
-    saveNotice.textContent = '';
+    const meta={...currentMeta,updated:Date.now()};
+    const raw=JSON.stringify({...JSON.parse(encodeSave(season)),meta});
+    localStorage.setItem(currentKey,raw);
+    currentMeta=meta;
+    lastSavedRaw=raw;saved=true;saveNotice.textContent='';
     return true;
   } catch {
-    saved = false;
-    saveNotice.textContent = 'Autosave unavailable. Progress not saved.';
+    saved=false;saveNotice.textContent='Autosave unavailable. Progress not saved.';
     return false;
   }
 }
 function openSeason() {
   selectedPage=frontierOf(season);
   renderSeason();
-  landing.hidden = true; seasonScreen.hidden = false;
+  landing.hidden=true;savedScreen.hidden=true;seasonScreen.hidden=false;
   window.scrollTo(0,0);
   nextButton.focus({preventScroll:true});
 }
-newButton.addEventListener('click', () => {
-  const entry = refreshMenu();
-  lastSavedRaw = entry.raw;
-  saveConflict=false;
-  season = createTestSeason();
-  autosave();
+function loadSlot(key) {
+  const entry=inspectSave(key);
+  if(!entry.season){if(!savedScreen.hidden)renderSavedList();else saveNotice.textContent='No valid saved season available.';return;}
+  currentKey=key;currentMeta=entry.meta;
+  season=entry.season;saveConflict=false;lastSavedRaw=entry.raw;saved=true;saveNotice.textContent='';
   openSeason();
+}
+newButton.addEventListener('click',()=>{
+  const scan=refreshMenu();
+  const number=1+Math.max(0,...scan.entries.map(e=>e.meta?.number||0));
+  const now=Date.now();
+  // Independent keys avoid a shared index that could overwrite another tab.
+  currentKey=SLOT_PREFIX+(globalThis.crypto?.randomUUID?.()||now.toString(36)+'-'+Math.random().toString(36).slice(2));
+  currentMeta={number,created:now,updated:now};
+  lastSavedRaw=null;saveConflict=false;season=createTestSeason();
+  autosave();openSeason();
 });
-loadButton.addEventListener('click', () => {
-  const entry = refreshMenu();
-  if (!entry.season) return;
-  season = entry.season;
-  saveConflict=false;
-  lastSavedRaw = entry.raw;
-  saved = true;
-  saveNotice.textContent = '';
-  openSeason();
+loadButton.addEventListener('click',()=>{
+  renderSavedList();landing.hidden=true;seasonScreen.hidden=true;savedScreen.hidden=false;
+  window.scrollTo(0,0);document.getElementById('saved-back').focus();
 });
-reloadButton.addEventListener('click',()=>{
-  const entry=inspectSave();
-  if(!entry.season){saveNotice.textContent='No valid saved season available.';return;}
-  season=entry.season;lastSavedRaw=entry.raw;saveConflict=false;saved=true;saveNotice.textContent='';openSeason();
+document.getElementById('saved-back').addEventListener('click',()=>{
+  savedScreen.hidden=true;landing.hidden=false;refreshMenu();loadButton.focus();
 });
+reloadButton.addEventListener('click',()=>loadSlot(currentKey));
 nextButton.addEventListener('click', () => {
   if (!season || selectedPage===42 || checkConflict()) return;
   if(selectedPage<frontierOf(season)) { selectPage(selectedPage+1); return; }
@@ -687,15 +742,24 @@ nextButton.addEventListener('click', () => {
 document.getElementById('back-home').addEventListener('click', () => {
   if (season && !saveConflict && !saved && !autosave() && !window.confirm('Leave without saving this progress?')) return;
   season = null;
+  currentKey=null;currentMeta=null;lastSavedRaw=null;
   saveConflict=false;
   tribeList.replaceChildren(); eventPanel.replaceChildren(); results.replaceChildren();
   seasonScreen.hidden = true; landing.hidden = false;
   refreshMenu(); newButton.focus();
 });
 window.addEventListener('storage', event => {
-  if (event.key !== SAVE_KEY && event.key !== null) return;
-  if (!season) refreshMenu();
-  else checkConflict();
+  if(event.key!==null&&!slotKey(event.key))return;
+  if(season){if(event.key===null||event.key===currentKey)checkConflict();}
+  else if(!savedScreen.hidden)renderSavedList();
+  else refreshMenu();
+});
+window.addEventListener('keydown',event=>{
+  if(!season||seasonScreen.hidden||event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||(event.code!=='Space'&&event.key!==' '))return;
+  const target=event.target;
+  if(target?.isContentEditable||target?.closest?.('input, textarea, select, [contenteditable="true"]'))return;
+  event.preventDefault();
+  if(!event.repeat&&!nextButton.disabled)nextButton.click();
 });
 window.addEventListener('beforeunload', event => {
   if (season && !saved && !saveConflict) { event.preventDefault(); event.returnValue = ''; }
