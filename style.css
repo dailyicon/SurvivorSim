@@ -1,4 +1,4 @@
-/* v0.14: hide visible scrollbars while preserving scrolling. */
+/* v0.16: individual vote reveals. */
 :root {
   --sand: #F4E8D2;
   --ink: #345D58;
@@ -219,3 +219,8 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 /* Keep content scrollable without visible scrollbar tracks or thumbs. */
 * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+.read-votes { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.vote-slip { display:inline-block; padding:6px 12px; background:var(--cream); border:1px solid var(--gold); border-bottom:3px solid; font-weight:600; }
+.cast-votes { font-size:.85rem; margin:8px 0; }
+.cast-votes summary { cursor:pointer; }
