@@ -379,3 +379,9 @@ body:has(.mode-screen:not([hidden])) { background:#F8E4C8; }
 .choice-grid .contestant-swatch { width:40px; height:40px; flex:none; }
 .player-ballot { border-top:1px solid var(--gold); padding-top:16px; margin-top:24px; }
 .player-status { font-weight:700; color:var(--ink); }
+
+/* v0.38: alliance review and visible change notices */
+.alliance-review-tribe { margin:16px 0 26px; padding-bottom:18px; border-bottom:1px solid var(--gold); }
+.alliance-review-tribe h3 { text-align:center; margin:0 0 14px; }
+.alliance-changes { padding-left:20px; line-height:1.6; }
+.alliance-row>strong { display:block; margin-bottom:8px; }

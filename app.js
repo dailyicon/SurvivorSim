@@ -1,4 +1,4 @@
-// Survivor Simulator v0.37: interactive player seasons.
+// Survivor Simulator v0.38: pre-vote alliance review without target coordination.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -26,6 +26,8 @@ const PREVIOUS_RULES=Object.freeze({castSize:18,tribes:3,mergeAt:11,swapAt:Objec
 const RULES=Object.freeze({castSize:48,tribes:3,mergeAt:15,swapAt:Object.freeze([42,36,30,24,18]),swapTribes:3,finalists:2,juryStartsAt:9});
 const rulesFor=s=>s.format===3?RULES:s.format===2?PREVIOUS_RULES:LEGACY_RULES;
 const seasonal=s=>s.format===2||s.format===3;
+const hasAlliancePage=s=>s.targetTest===true||s.reviewTest===true;
+const usesTargets=(s,round=s.round)=>s.targetTest===true&&(s.targetEndRound===undefined||round<=s.targetEndRound);
 const castFor=s=>TEST_CAST.slice(0,rulesFor(s).castSize);
 const SEASONAL=[['Spring','#449954'],['Summer','#D5A400'],['Fall','#E68B37'],['Winter','#69B8E6']];
 function tribeInfo(s,i) {
@@ -51,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,targetTest:true,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -125,6 +127,27 @@ function alliancesAt(s,round=s.round) {
   return alliances.filter(a=>!dissolved.has(a.number));
 }
 // Recruitment follows current tribe contact, even when an alliance spans a swap.
+function allianceChangeNotices(s,round) {
+  const e=eventOf(s,round,'events');if(!e)return [];
+  const prior=new Map(alliancesAt(s,round-1).map(a=>[a.number,a]));
+  const after=new Map(alliancesAt(s,round).map(a=>[a.number,a]));
+  const present=new Set(tribesAt(s,round).flatMap(t=>t.members));
+  const visible=number=>!s.player||(present.has(s.player)&&(
+    prior.get(number)?.members.includes(s.player)||after.get(number)?.members.includes(s.player)));
+  const name=id=>byId(id).name;
+  const notes=[];
+  for(const n of e.dissolved||[])if(visible(n))notes.push('Alliance '+n+' disbanded.');
+  for(const c of e.abandoned||[])if(visible(c.number))notes.push((c.id===s.player?'You left':name(c.id)+' left')+' Alliance '+c.number+'.');
+  for(const c of e.expanded||[])if(visible(c.number))notes.push((c.id===s.player?'You joined':name(c.id)+' joined')+' Alliance '+c.number+'.');
+  // An alliance can also cease to be active after losing its penultimate member.
+  const departed=s.history.find(x=>x.type==='elimination'&&x.round===round-1)?.id;
+  if(departed)for(const [n,a] of prior) {
+    if(!visible(n)||!after.has(n)||!a.members.includes(departed)||a.members.filter(id=>present.has(id)||id===departed).length<2)continue;
+    if(a.members.filter(id=>present.has(id)).length<2)notes.push('Alliance '+n+' is no longer active after '+name(departed)+' was eliminated.');
+    else notes.push(name(departed)+' was eliminated from Alliance '+n+'.');
+  }
+  return notes;
+}
 function recruitmentChoices(alliance,tribes,left) {
   return tribes.filter(t=>t.members.some(id=>alliance.members.includes(id)))
     .flatMap(t=>t.members).filter(id=>!alliance.members.includes(id)&&id!==left);
@@ -243,7 +266,7 @@ function replayPlayerCouncil(s,session) {
     return chosen;
   }};
   try {
-    const result=council(tribe.members,immune,seededRandom(session.seed),alliancesAt(s),eventOf(s,s.round,'targets').plans,human);
+    const result=council(tribe.members,immune,seededRandom(session.seed),alliancesAt(s),usesTargets(s)?eventOf(s,s.round,'targets').plans:null,human);
     if(cursor!==session.choices.length)throw Error('Extra player ballots');
     return {result,prompt:null};
   } catch(e) {
@@ -318,13 +341,13 @@ function advanceEvent(s, random = Math.random,choice=null) {
           event={type:'challenge',round,individual:false,winner:winners[0].name,losing:loser.name};
         }
       }
-      s.next = s.targetTest?'targets':'council';
+      s.next = hasAlliancePage(s)?'targets':'council';
       break;
     }
     case 'targets': {
       const tribe=s.merged?s.tribes[0]:s.tribes.find(t=>t.id===s.immunity.losing);
       const immune=s.merged?s.immunity.id:null;
-      event={type:'targets',round,tribe:tribe.name,plans:planTargets(tribe.members.map(p=>p.id),immune,alliancesAt(s),random)};
+      event={type:'targets',round,tribe:tribe.name,plans:usesTargets(s)?planTargets(tribe.members.map(p=>p.id),immune,alliancesAt(s),random):[]};
       s.next='council';
       break;
     }
@@ -340,7 +363,7 @@ function advanceEvent(s, random = Math.random,choice=null) {
         const replay=replayPlayerCouncil(s,session);
         if(replay.prompt){s.voteSession=session;return {type:'await-vote',round};}
         result=replay.result;delete s.voteSession;
-      } else result=council(tribe.members,s.merged?s.immunity.id:null,random,alliancesAt(s),s.targetTest?eventOf(s,round,'targets').plans:null);
+      } else result=council(tribe.members,s.merged?s.immunity.id:null,random,alliancesAt(s),usesTargets(s,round)?eventOf(s,round,'targets').plans:null);
       s.pending = {...result, tribe:tribe.id};
       event = {type:'council', round, tribe:tribe.name, ...result, revealed:0};
       s.next = 'elimination';
@@ -410,7 +433,9 @@ function validateSeason(s) {
   if(s.format!==undefined&&!seasonal(s))return false;
   if(s.allianceTest!==undefined&&(!seasonal(s)||s.allianceTest!==true))return false;
   if(s.targetTest!==undefined&&(s.targetTest!==true||s.allianceTest!==true||s.format!==3))return false;
-  if(s.player!==undefined&&(!s.targetTest||!castFor(s).some(p=>p.id===s.player)))return false;
+  if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
+  if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
+  if(s.player!==undefined&&(!hasAlliancePage(s)||!castFor(s).some(p=>p.id===s.player)))return false;
   const phases = ['events','challenge','targets','council','elimination','swap','merge','final','winner','complete'];
   if (seasonal(s)&&!Array.isArray(s.initialTribes)) return false;
   if (s.format===3&&s.allianceTest!==true)return false;
@@ -466,7 +491,7 @@ function validateSeason(s) {
     switch(e.type) {
       case 'events': return s.allianceTest===true&&Array.isArray(e.alliances);
       case 'challenge': return typeof e.individual==='boolean' && (e.individual ? !!byId(e.winner) : (seasonal(s)?Array.isArray(e.winners):typeof e.winner==='string') && typeof e.losing==='string');
-      case 'targets': return s.targetTest===true&&typeof e.tribe==='string'&&Array.isArray(e.plans);
+      case 'targets': return hasAlliancePage(s)&&typeof e.tribe==='string'&&Array.isArray(e.plans);
       case 'council': return validCouncil(e) && typeof e.tribe==='string';
       case 'elimination': return !!byId(e.id) && Number.isInteger(e.place) && typeof e.juror==='boolean';
       case 'swap': return seasonal(s)&&Array.isArray(e.tribes)&&e.tribes.length===r.swapTribes;
@@ -476,7 +501,7 @@ function validateSeason(s) {
       default: return false;
     }
   })) return false;
-  const expectedPrevious = {targets:'challenge',council:s.targetTest?'targets':'challenge', elimination:'council', swap:'elimination', merge:'elimination', final:'elimination', winner:'final', complete:'winner'};
+  const expectedPrevious = {targets:'challenge',council:hasAlliancePage(s)?'targets':'challenge', elimination:'council', swap:'elimination', merge:'elimination', final:'elimination', winner:'final', complete:'winner'};
   if (expectedPrevious[s.next] && s.history.at(-1)?.type!==expectedPrevious[s.next]) return false;
   if(s.next==='challenge'&&s.history.length&&!(s.allianceTest?['events']:['elimination','swap','merge']).includes(s.history.at(-1).type))return false;
   if(!validateHistory(s))return false;
@@ -560,13 +585,13 @@ function validateHistory(s) {
           immunity={type:'tribal',id:wins[0].id,losing:lose.id};
         }
       }
-      phase=s.targetTest?'targets':'council';
+      phase=hasAlliancePage(s)?'targets':'council';
     } else if(phase==='targets') {
       const tribe=merged?tribes[0]:tribes.find(t=>t.id===immunity.losing);
-      const options=allianceTargetOptions(tribe.members,merged?immunity.id:null,alliances.filter(a=>!dissolved.has(a.number)));
+      const options=usesTargets(s,round)?allianceTargetOptions(tribe.members,merged?immunity.id:null,alliances.filter(a=>!dissolved.has(a.number))):[];
       if(e.tribe!==tribe.name||!Array.isArray(e.plans)||e.plans.length!==options.length||
         !e.plans.every((p,i)=>p&&p.number===options[i].number&&same(p.members,options[i].members)&&options[i].candidates.includes(p.target)))return false;
-      plans=e.plans;phase='council';
+      plans=usesTargets(s,round)?e.plans:null;phase='council';
     } else if(phase==='council') {
       const tribe=merged?tribes[0]:tribes.find(t=>t.id===immunity.losing);
       const ids=tribe.members, safe=merged?immunity.id:null, targets=ids.filter(id=>id!==safe);
@@ -647,10 +672,21 @@ function decodeSave(raw) {
     if (data?.schema!==SAVE_SCHEMA || !validateSeason(data.season)) return null;
     const s=data.season;
     if(!s.initialTribes) s.initialTribes=originalTribes(s).map(t=>t.members);
-    return s;
+    return upgradeTargetSeason(s);
   } catch { return null; }
 }
 
+// Keep already-recorded votes intact, but stop creating or using targets
+// in existing target-based saves from the next uncommitted council onward.
+function upgradeTargetSeason(s) {
+  if(!s.targetTest||s.reviewTest)return s;
+  s.reviewTest=true;
+  const current=eventOf(s,s.round,'targets');
+  const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
+  s.targetEndRound=committed?s.round:s.round-1;
+  if(current&&!committed)current.plans=[];
+  return s;
+}
 function makePages(n,experiment=false,targetTest=false){return Object.freeze([
   ...Array.from({length:n},(_,i)=>(targetTest?['status','events','challenge','targets','council','votes']:experiment?['status','events','challenge','council','votes']:['status','challenge','council','votes']).map(type=>({round:i+1,type}))).flat(),
   {round:n+1,type:'final'},{round:n+1,type:'jury-votes'},{round:n+2,type:'results'}
@@ -658,13 +694,13 @@ function makePages(n,experiment=false,targetTest=false){return Object.freeze([
 const pageCache=new Map();
 function pagesFor(s) {
   const n=rulesFor(s).castSize-rulesFor(s).finalists, experiment=s.allianceTest===true;
-  const key=n+':'+experiment+':'+(s.targetTest===true);
-  if(!pageCache.has(key))pageCache.set(key,makePages(n,experiment,s.targetTest===true));
+  const key=n+':'+experiment+':'+hasAlliancePage(s);
+  if(!pageCache.has(key))pageCache.set(key,makePages(n,experiment,hasAlliancePage(s)));
   return pageCache.get(key);
 }
 const lastPage=s=>pagesFor(s).length-1;
 const episodeLabel=(s,round)=>round<=rulesFor(s).castSize-2?'Episode '+round:round===rulesFor(s).castSize-1?'Finale':'Results';
-const PAGE_LABELS = {status:'Tribe Status',events:'Events',challenge:'Immunity Challenge',targets:'Alliance Targets',council:'Tribal Council',votes:'The Votes',final:'Final Tribal Council','jury-votes':'The Votes',results:'Results'};
+const PAGE_LABELS = {status:'Tribe Status',events:'Events',challenge:'Immunity Challenge',targets:'Alliances',council:'Tribal Council',votes:'The Votes',final:'Final Tribal Council','jury-votes':'The Votes',results:'Results'};
 const eventOf = (s,round,type)=>s.history.find(e=>e.round===round&&e.type===type);
 function originalTribes(s) {
   if(Array.isArray(s.initialTribes)) return s.initialTribes.map((members,i)=>({...tribeInfo(s,i),members:[...members]}));
@@ -878,6 +914,14 @@ function renderAllianceEvents(round) {
   const history=alliancesAt(season,round).filter(a=>visible(a)&&a.members.filter(id=>present.has(id)).length>=2);
   const fresh=new Set(e.alliances.map(a=>a.number));
   eventPanel.append(node('h2','Events'));
+  const changes=allianceChangeNotices(season,round);
+  if(changes.length) {
+    const section=node('section',null,'alliance-group');
+    section.append(node('h3','Alliance changes'));
+    const list=node('ul',null,'alliance-changes');
+    for(const change of changes)list.append(node('li',change));
+    section.append(list);eventPanel.append(section);
+  }
   function group(label,items) {
     const section=node('section',null,'alliance-group');
     section.append(node('h3',label));
@@ -893,9 +937,6 @@ function renderAllianceEvents(round) {
       const list=node('ul',null,'tribe-members alliance-members');
       for(const id of living) list.append(contestantRow(id));
       row.append(list);
-      const left=(e.abandoned||[]).find(change=>change.number===a.number);
-      const joined=(e.expanded||[]).find(change=>change.number===a.number);
-      if(left||joined)row.append(node('p',[left&&nameOf(left.id)+' left',joined&&nameOf(joined.id)+' joined'].filter(Boolean).join('. ')+'.','alliance-location'));
       section.append(row);
     }
     eventPanel.append(section);
@@ -903,27 +944,30 @@ function renderAllianceEvents(round) {
   group('New alliances',e.alliances.filter(visible));
   group('Existing alliances',history.filter(a=>!fresh.has(a.number)));
 }
-function renderAllianceTargets(round) {
-  const e=eventOf(season,round,'targets');
-  eventPanel.append(node('h2','Alliance Targets'),node('p',e.tribe+' · Tribal Council'));
-  const plans=season.player?e.plans.filter(p=>p.members.includes(season.player)):e.plans;
-  if(!plans.length) {
-    eventPanel.append(node('p',season.player?'None of your alliances has a target at this Tribal Council.':'No eligible alliance targets. Contestants vote independently.','alliance-empty'));
-    return;
-  }
-  const summary=node('ul',null,'tribe-members');
-  const counts=new Map();
-  for(const p of plans)counts.set(p.target,(counts.get(p.target)||0)+1);
-  for(const [id,n] of [...counts].sort((a,b)=>b[1]-a[1]))summary.append(contestantRow(id,n+' '+(n===1?'alliance':'alliances')));
-  eventPanel.append(node('h3','Proposed targets'),summary);
-  for(const p of plans) {
-    const row=node('section',null,'alliance-row');
-    const heading=node('div',null,'alliance-heading');
-    heading.append(node('strong','Alliance '+p.number),node('span','Target: '+nameOf(p.target),'alliance-location'));
+function renderAllianceReview(round) {
+  const e=eventOf(season,round,'targets'), tribes=tribesAt(season,round);
+  const present=new Set(tribes.flatMap(t=>t.members));
+  const attending=tribes.find(t=>t.name===e.tribe);
+  const own=season.player?tribes.find(t=>t.members.includes(season.player)):attending;
+  eventPanel.append(node('h2','Alliances'));
+  if(own) {
+    const section=node('section',null,'alliance-review-tribe');
+    const heading=node('h3',own.name+(season.player?' · Your tribe':' · Tribal Council'));
+    if(own.color)heading.style.color=own.color;
+    const list=node('ul',null,'tribe-members cast-grid');
+    for(const id of own.members)list.append(contestantRow(id,id===season.player?'You':''));
+    section.append(heading,list);eventPanel.append(section);
+  } else eventPanel.append(node('p','You are no longer in the game.','alliance-empty'));
+  const alliances=alliancesAt(season,round).filter(a=>a.members.filter(id=>present.has(id)).length>=2&&
+    (season.player?own&&a.members.includes(season.player):attending&&a.members.filter(id=>attending.members.includes(id)).length>=2));
+  eventPanel.append(node('h3',season.player?'Your alliances':'Active alliances at Tribal Council'));
+  if(!alliances.length)eventPanel.append(node('p','None','alliance-empty'));
+  for(const a of alliances) {
+    const section=node('section',null,'alliance-row');
+    section.append(node('strong','Alliance '+a.number));
     const list=node('ul',null,'tribe-members alliance-members');
-    for(const id of p.members)list.append(contestantRow(id));
-    row.append(heading,list);
-    eventPanel.append(row);
+    for(const id of a.members.filter(id=>present.has(id)))list.append(contestantRow(id));
+    section.append(list);eventPanel.append(section);
   }
 }
 function renderPlayerVote(prompt) {
@@ -962,7 +1006,7 @@ function renderSeason() {
     const winners=e.individual?[nameOf(e.winner)]:(e.winners||[e.winner]);
     eventPanel.append(node('p',winners.join(' and ')+(winners.length>1?' win immunity.':' wins immunity.'),'event-result'));
     if(!e.individual) eventPanel.append(node('p',e.losing+' attends Tribal Council.'));
-  } else if(p.type==='targets') renderAllianceTargets(p.round);
+  } else if(p.type==='targets') renderAllianceReview(p.round);
   else if(p.type==='council'||p.type==='final') {
     const final=p.type==='final', e=eventOf(season,p.round,final?'final':'council');
     const outcome=eventOf(season,p.round,final?'winner':'elimination');
