@@ -1,4 +1,4 @@
-// Survivor Simulator v0.39: remove spontaneous alliance dissolution.
+// Survivor Simulator v0.40: read each ballot round before prompting player revotes.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -256,9 +256,10 @@ function replayPlayerCouncil(s,session) {
   const tribe=councilTribe(s), immune=s.merged?s.immunity.id:null;
   let cursor=0;
   const pause={};
-  let prompt=null;
+  let prompt=null, completedRounds=[];
   const human={voter:s.player,choose(options,rounds){
     if(cursor===session.choices.length) {
+      completedRounds=[...rounds];
       prompt={options,previous:rounds.map(r=>({label:r.label,totals:tally(r.ballots)})),jury:false};throw pause;
     }
     const chosen=session.choices[cursor++];
@@ -271,11 +272,18 @@ function replayPlayerCouncil(s,session) {
     return {result,prompt:null};
   } catch(e) {
     if(e!==pause)throw e;
-    return {result:null,prompt};
+    return {result:null,prompt,rounds:completedRounds};
   }
 }
+function partialCouncil(s) {
+  if(!s.voteSession)return null;
+  const replay=replayPlayerCouncil(s,s.voteSession);
+  return {tribe:councilTribe(s).name,rounds:replay.rounds,revealed:s.voteSession.revealed||0,prompt:replay.prompt};
+}
 function votePrompt(s) {
-  return s.voteSession?replayPlayerCouncil(s,s.voteSession).prompt:initialVotePrompt(s);
+  if(!s.voteSession)return initialVotePrompt(s);
+  const partial=partialCouncil(s);
+  return partial.revealed===revealTotal(partial)?partial.prompt:null;
 }
 function revealTotal(e) { return e.rounds.reduce((n,r)=>n+r.order.length,0); }
 function advance(s,random=Math.random,choice=null) {
@@ -356,17 +364,20 @@ function advanceEvent(s, random = Math.random,choice=null) {
       const tribe = s.merged ? s.tribes[0] : s.tribes.find(t => t.id === s.immunity.losing);
       let result;
       const prompt=votePrompt(s);
+      if(s.voteSession&&!prompt)return {type:'await-vote',round};
+      let alreadyRead=0;
       if(prompt) {
         if(choice===null)return {type:'await-vote',round};
         if(!prompt.options.includes(choice))throw Error('Illegal player ballot');
-        const session=s.voteSession||{seed:Math.floor(random()*4294967296),choices:[]};
+        const session=s.voteSession||{seed:Math.floor(random()*4294967296),choices:[],revealed:0};
+        alreadyRead=session.revealed||0;
         session.choices.push(choice);
         const replay=replayPlayerCouncil(s,session);
         if(replay.prompt){s.voteSession=session;return {type:'await-vote',round};}
         result=replay.result;delete s.voteSession;
       } else result=council(tribe.members,s.merged?s.immunity.id:null,random,alliancesAt(s),usesTargets(s,round)?eventOf(s,round,'targets').plans:null);
       s.pending = {...result, tribe:tribe.id};
-      event = {type:'council', round, tribe:tribe.name, ...result, revealed:0};
+      event = {type:'council', round, tribe:tribe.name, ...result, revealed:alreadyRead};
       s.next = 'elimination';
       break;
     }
@@ -510,7 +521,7 @@ function validateSeason(s) {
     if(s.next!=='council'||!initialVotePrompt(s)||!s.voteSession||
       !Number.isInteger(s.voteSession.seed)||s.voteSession.seed<0||s.voteSession.seed>4294967295||
       !Array.isArray(s.voteSession.choices)||!s.voteSession.choices.length||!s.voteSession.choices.every(id=>castIds.has(id)))return false;
-    try {if(!replayPlayerCouncil(s,s.voteSession).prompt)return false;} catch{return false;}
+    try {const partial=partialCouncil(s);if(!partial.prompt||s.voteSession.revealed!==undefined&&(!Number.isInteger(s.voteSession.revealed)||s.voteSession.revealed<0||s.voteSession.revealed>revealTotal(partial)))return false;} catch{return false;}
   }
   return true;
 }
@@ -659,6 +670,7 @@ function validateHistory(s) {
   const last=s.history.at(-1);
   const base=inferredPage(s);
   const allowed=[base];
+  if(last?.type==='targets'&&s.voteSession)allowed.push(base+1);
   if(last?.type==='elimination') {
     allowed.push(base+1);
     if(phase==='challenge'||phase==='events')allowed.push(base+2);
@@ -673,6 +685,10 @@ function decodeSave(raw) {
     if (data?.schema!==SAVE_SCHEMA || !validateSeason(data.season)) return null;
     const s=data.season;
     if(!s.initialTribes) s.initialTribes=originalTribes(s).map(t=>t.members);
+    if(s.voteSession) {
+      if(s.voteSession.revealed===undefined)s.voteSession.revealed=0;
+      s.pageIndex=inferredPage(s)+1;
+    }
     return upgradeTargetSeason(s);
   } catch { return null; }
 }
@@ -740,12 +756,17 @@ function inferredPage(s) {
 function frontierOf(s) { return Number.isInteger(s.pageIndex)?s.pageIndex:inferredPage(s); }
 function pageVotePrompt(s) {
   const p=pagesFor(s)[frontierOf(s)];
-  return (p.type==='targets'&&s.next==='council'||p.type==='votes'&&s.next==='final')?votePrompt(s):null;
+  return (p.type==='targets'&&s.next==='council'&&!s.voteSession||p.type==='council'&&s.next==='council'&&s.voteSession||p.type==='votes'&&s.next==='final')?votePrompt(s):null;
 }
 function stepPage(s,random=Math.random,choice=null) {
   const index=frontierOf(s), pages=pagesFor(s),page=pages[index];
   s.pageIndex=index;
   if(page.type==='results') return;
+  if(page.type==='council'&&s.next==='council'&&s.voteSession) {
+    const partial=partialCouncil(s);
+    if(partial.revealed<revealTotal(partial)){if(choice===null)s.voteSession.revealed=partial.revealed+1;return;}
+    advance(s,random,choice);return;
+  }
   if(page.type==='council'&&s.next==='elimination' || page.type==='final'&&s.next==='winner') {
     advance(s,random);
     return;
@@ -755,7 +776,10 @@ function stepPage(s,random=Math.random,choice=null) {
   if(next.type==='events' || next.type==='challenge' || next.type==='targets' || next.type==='council' || next.type==='final') {
     const expected=next.type;
     if(s.next!==expected) throw Error('Unexpected page transition: '+s.next+' / '+expected);
-    if(advance(s,random,choice)?.type==='await-vote')return;
+    if(advance(s,random,choice)?.type==='await-vote') {
+      if(next.type==='council'&&s.voteSession)s.pageIndex=index+1;
+      return;
+    }
   }
   s.pageIndex=index+1;
 }
@@ -974,9 +998,7 @@ function renderAllianceReview(round) {
 function renderPlayerVote(prompt) {
   const section=node('section',null,'player-ballot');
   section.append(node('h2',prompt.jury?'Cast your jury vote':prompt.previous.length?'Cast your revote':'Cast your vote'));
-  for(const r of prompt.previous) {
-    section.append(node('p',r.label+': '+r.totals.map(t=>nameOf(t.id)+' '+t.votes).join(', '),'vote-summary'));
-  }
+  // The completed ballot rounds are already visible above this prompt.
   const grid=node('div',null,'choice-grid');
   for(const id of prompt.options) {
     const button=node('button',null,'color-choice');
@@ -1009,7 +1031,7 @@ function renderSeason() {
     if(!e.individual) eventPanel.append(node('p',e.losing+' attends Tribal Council.'));
   } else if(p.type==='targets') renderAllianceReview(p.round);
   else if(p.type==='council'||p.type==='final') {
-    const final=p.type==='final', e=eventOf(season,p.round,final?'final':'council');
+    const final=p.type==='final', e=eventOf(season,p.round,final?'final':'council')||(!final&&season.voteSession&&p.round===season.round?partialCouncil(season):null);
     const outcome=eventOf(season,p.round,final?'winner':'elimination');
     eventPanel.append(node('h2',PAGE_LABELS[p.type]));
     if(!final) eventPanel.append(node('p',e.tribe));
@@ -1037,7 +1059,7 @@ function renderSeason() {
     for(const e of [...season.eliminated].reverse()) list.append(contestantRow(e.id,ordinal(e.place)+(e.juror?' (Jury)':'')));
     results.append(list);
   }
-  const reading=selectedPage===frontier && (p.type==='council'&&season.next==='elimination'||p.type==='final'&&season.next==='winner');
+  const reading=selectedPage===frontier && (p.type==='council'&&(season.next==='elimination'||season.next==='council'&&season.voteSession)||p.type==='final'&&season.next==='winner');
   const prompt=selectedPage===frontier?pageVotePrompt(season):null;
   if(prompt)renderPlayerVote(prompt);
   nextButton.disabled=selectedPage===lastPage(season)||saveConflict||!!prompt;
