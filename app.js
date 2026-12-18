@@ -1,4 +1,4 @@
-// Survivor Simulator v0.38: pre-vote alliance review without target coordination.
+// Survivor Simulator v0.39: remove spontaneous alliance dissolution.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -297,8 +297,9 @@ function advanceEvent(s, random = Math.random,choice=null) {
       let number=allianceEventsAt(s).reduce((n,e)=>n+e.alliances.length,0);
       const living=new Set(active(s).map(p=>p.id));
       const existing=alliancesAt(s).filter(a=>a.members.filter(id=>living.has(id)).length>=2);
-      const dissolved=existing.filter(()=>random()<0.1).map(a=>a.number);
-      const remaining=existing.filter(a=>!dissolved.includes(a.number));
+      // Established alliances no longer disband spontaneously. Past dissolution records remain valid.
+      const dissolved=[];
+      const remaining=existing;
       const abandoned=[], expanded=[];
       // First, independently roll surviving alliances for one departure.
       for(const a of remaining) {
