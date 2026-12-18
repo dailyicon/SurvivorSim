@@ -366,3 +366,16 @@ body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) .version-cou
 /* v0.35: keep the longer season navigator compact on small screens. */
 @media(max-width:600px) { .episode-nav { max-height:240px; overflow:auto; } }
 .cast-grid li { min-width:0; overflow-wrap:anywhere; }
+
+/* v0.37: interactive season setup and ballots */
+body:has(.mode-screen:not([hidden])) { background:#F8E4C8; }
+.mode-options { display:flex; justify-content:center; margin:18px 0; }
+.mode-options button { background:var(--ink); color:var(--cream); }
+.mode-options button:disabled { opacity:.45; }
+.mode-screen h2,.mode-screen p { text-align:center; }
+.choice-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:8px; }
+.choice-grid .color-choice { display:flex; flex-direction:column; align-items:center; gap:7px; background:transparent; color:var(--ink); border:1px solid var(--gold); border-radius:6px; padding:9px 4px; font:inherit; font-size:.85rem; min-width:0; overflow-wrap:anywhere; cursor:pointer; }
+.choice-grid .color-choice[aria-pressed="true"],.choice-grid .color-choice:hover:not(:disabled) { background:#DFCCA9; border-color:var(--ink); }
+.choice-grid .contestant-swatch { width:40px; height:40px; flex:none; }
+.player-ballot { border-top:1px solid var(--gold); padding-top:16px; margin-top:24px; }
+.player-status { font-weight:700; color:var(--ink); }

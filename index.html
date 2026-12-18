@@ -6,8 +6,8 @@
   <title>Survivor Simulator</title>
   <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/tex-gyre-adventor">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lobster&amp;display=swap">
-  <link rel="stylesheet" href="./style.css?v=0.35">
-  <script src="./app.js?v=0.36" defer></script>
+  <link rel="stylesheet" href="./style.css?v=0.37">
+  <script src="./app.js?v=0.37" defer></script>
 </head>
 <body>
   <main class="landing">
@@ -30,6 +30,15 @@
       <p class="save-notice" id="menu-notice" role="status"></p>
     </div>
   </main>
+  <main class="saved-screen mode-screen" id="mode-screen" hidden>
+    <button type="button" id="mode-back">Back to menu</button>
+    <h1>New Season</h1>
+    <div class="mode-options"><button type="button" id="watch-season">Watch Season</button></div>
+    <h2>Interactive Season</h2>
+    <p>Choose your color.</p>
+    <div id="color-picker" class="choice-grid" aria-label="Choose your color"></div>
+    <div class="mode-options"><button type="button" id="play-season" disabled>Start Interactive Season</button></div>
+  </main>
   <main class="saved-screen" id="saved-screen" hidden>
     <button type="button" id="saved-back">Back to menu</button>
     <h1>Load Season</h1>
@@ -39,6 +48,7 @@
   <main class="season-screen" id="season-screen" hidden>
     <header class="season-header">
       <button type="button" id="back-home">Back to menu</button>
+      <p id="player-status" class="player-status" hidden></p>
       <p class="save-notice" id="save-notice" role="status"></p>
       <button type="button" id="reload-save" hidden>Reload saved season</button>
     </header>
@@ -53,6 +63,6 @@
       </div>
     </div>
   </main>
-  <footer class="version-counter" aria-label="Version 0.36">v0.36</footer>
+  <footer class="version-counter" aria-label="Version 0.37">v0.37</footer>
 </body>
 </html>
