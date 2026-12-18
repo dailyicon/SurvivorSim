@@ -1,4 +1,4 @@
-// Survivor Simulator v0.40: read each ballot round before prompting player revotes.
+// Survivor Simulator v0.41: human players never automatically abandon alliances.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -311,8 +311,9 @@ function advanceEvent(s, random = Math.random,choice=null) {
       const abandoned=[], expanded=[];
       // First, independently roll surviving alliances for one departure.
       for(const a of remaining) {
-        if(random()<0.1) {
-          const id=pick(a.members.filter(id=>living.has(id)),random);
+        const candidates=a.members.filter(id=>living.has(id)&&id!==s.player);
+        if(candidates.length&&random()<0.1) {
+          const id=pick(candidates,random);
           abandoned.push({number:a.number,id});
           a.members=a.members.filter(member=>member!==id);
         }
