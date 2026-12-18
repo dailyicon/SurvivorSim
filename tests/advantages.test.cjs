@@ -14,16 +14,17 @@ function runSeason(seed,player=null,validate=false){
   if(++steps>5000)throw Error('loop');
  }
  assert(s.winner&&s.eliminated.length===46&&s.jury.length===7);
- assert(s.history.filter(e=>e.type==='events').flatMap(e=>e.finds).length===76);
+ assert(s.history.filter(e=>e.type==='events').flatMap(e=>e.finds).length===114);
  const finds=s.history.flatMap(e=>e.finds||[]);
- for(const type of Object.keys(ADVANTAGES))assert.equal(finds.filter(x=>x.type===type).length,19);
+ for(const type of Object.keys(ADVANTAGES))assert.equal(finds.filter(x=>x.type===type).length,type==='idol'?38:19);
  const inventory=[];
  for(const e of s.history){
    if(e.type==='events')inventory.push(...e.finds);
    if(e.type==='council')for(const p of e.plays){
      const index=inventory.findIndex(x=>x.id===p.id&&x.type===p.type);
      assert(index>=0);assert(49-e.round>=expiration(p.type));inventory.splice(index,1);
-     if(p.type==='idol')assert(e.eliminated!==p.target);
+     if(protectionPlay(p))assert(e.eliminated!==p.target);
+     if(p.type==='coin'){assert.equal(p.id,p.target);assert.equal(typeof p.success,'boolean');}
    }
    if(e.type==='elimination')for(let i=inventory.length-1;i>=0;i--)if(inventory[i].id===e.id||e.place===expiration(inventory[i].type))inventory.splice(i,1);
  }

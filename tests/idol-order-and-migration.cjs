@@ -12,7 +12,7 @@ for(let seed=1;seed<=50;seed++){
  }
 }
 const rng=seededRandom(1),s=createTestSeason(rng,'red');
-delete s.advantageUpdateRound; // Original v0.42 save.
+delete s.advantageUpdateRound;delete s.advantageExpansionRound; // Original v0.42 save.
 while(!s.voteSession){
  const prompt=pageVotePrompt(s);
  stepPage(s,rng,prompt?pick(prompt.options,rng):null);
@@ -29,7 +29,7 @@ while(frontierOf(migrated)<lastPage(migrated)){
 }
 assert(validateSeason(migrated));assert(migrated.winner&&migrated.jury.length===7);
 for(const e of migrated.history.filter(e=>e.type==='council'&&e.round>=migrated.advantageUpdateRound)){
- const canceled=new Set(e.plays.filter(p=>p.type==='idol').map(p=>p.target));
+ const canceled=new Set(e.plays.filter(protectionPlay).map(p=>p.target));
  for(const r of e.rounds){let counted=false;for(const id of r.order){if(!canceled.has(id))counted=true;else assert(!counted);}}
 }
 console.log('Idol-first ordering, multiple idols, all-nullified ballots, mid-vote migration and full season passed.');

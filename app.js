@@ -1,4 +1,4 @@
-// Survivor Simulator v0.43: idol-first reveals and more patient advantage play.
+// Survivor Simulator v0.44: double idols, 50/50 Coin and interactive alliance odds.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -53,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -239,12 +239,14 @@ function council(members, immune, random, alliances=[], plans=null, human=null) 
 }
 // Advantage inventories are reconstructed from recorded finds and plays; old saves
 // keep their original rules. All four finds are independent, including duplicates.
-const ADVANTAGES={idol:'Immunity Idol',extra:'Extra Vote',steal:'Vote Steal',block:'Vote Block'};
+const ADVANTAGES={idol:'Immunity Idol',extra:'Extra Vote',steal:'Vote Steal',block:'Vote Block',coin:'50/50 Coin'};
+const protectionPlay=p=>p.type==='idol'||p.type==='coin'&&p.success===true;
+const advantageTypesFor=(s,round=s.round)=>s.advantageExpansionRound!==undefined&&round>=s.advantageExpansionRound?['idol','idol','extra','steal','block','coin']:['idol','extra','steal','block'];
 const expiration=type=>type==='idol'?5:6;
 const advantagePhase=(s,n)=>n===rulesFor(s).castSize||rulesFor(s).swapAt.includes(n)||n===rulesFor(s).mergeAt;
 function findAdvantages(s,random) {
   if(!s.advantageTest||!advantagePhase(s,active(s).length))return [];
-  return s.tribes.flatMap(t=>Object.keys(ADVANTAGES).map(type=>({type,id:pick(t.members,random).id,tribe:t.id})));
+  return s.tribes.flatMap(t=>advantageTypesFor(s).map(type=>({type,id:pick(t.members,random).id,tribe:t.id})));
 }
 function inventoryAt(s,round=s.round) {
   const held=[];
@@ -291,8 +293,11 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   const allies=id=>ids.filter(other=>other!==id&&sharedAlliances(id,other,ownAlliance(id))>0);
   const take=(id,type,target)=>{
     const i=held.findIndex(x=>x.id===id&&x.type===type);if(i<0)throw Error('Missing advantage');
-    held.splice(i,1);plays.push({id,type,target});
-    if(type==='idol')safe.add(target);
+    held.splice(i,1);
+    const play={id,type,target};
+    if(type==='coin')play.success=random()<.5;
+    plays.push(play);
+    if(protectionPlay(play))safe.add(target);
     if(type==='extra')weights[id]++;
     if(type==='steal'||type==='block'){weights[target]--;blocked.add(target);if(type==='steal')weights[id]++;}
   };
@@ -303,7 +308,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   // Voting powers are declared before any ballots. One original vote per person
   // may be removed; bonus votes cannot be stolen. Keep at least two voters.
   for(const id of shuffle(ids,random)) {
-    const owned=held.filter(x=>x.id===id&&x.type!=='idol');
+    const owned=held.filter(x=>x.id===id&&x.type!=='idol'&&x.type!=='coin');
     if(!owned.length)continue;
     if(human?.voter===id) {
       while(true) {
@@ -349,13 +354,28 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   // Lock all ballots, then decide idol plays without inspecting any ballot.
   let ballots=cast(legal());
   for(const id of shuffle(ids,random)) {
-    if(!has(id,'idol'))continue;
+    if(!has(id,'idol')&&!has(id,'coin'))continue;
     if(human?.voter===id) {
-      while(has(id,'idol')&&legal().length>1) {
-        const choice=ask(id,['pass',...legal().map(t=>'idol:'+t)],'idol');
-        if(choice==='pass')break;take(id,'idol',choice.split(':')[1]);
+      while(legal().length>1) {
+        const options=['pass'];
+        if(has(id,'coin')&&!safe.has(id))options.push('coin:'+id);
+        if(has(id,'idol'))options.push(...legal().map(t=>'idol:'+t));
+        if(options.length===1)break;
+        const choice=ask(id,options,'idol');
+        if(choice==='pass')break;
+        const [type,target]=choice.split(':');take(id,type,target);
       }
     } else if(legal().length>1) {
+      // A coin is a one-use self-protection gamble. Try it before spending a
+      // guaranteed idol, without access to the already-cast votes.
+      if(has(id,'coin')&&!safe.has(id)) {
+        const chance=remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
+        if(random()<chance) {
+          take(id,'coin',id);
+          if(remaining===6)while(has(id,'coin')&&!safe.has(id)&&legal().length>1)take(id,'coin',id);
+        }
+      }
+      if(!has(id,'idol')||legal().length<=1)continue;
       // Self preservation first. An immune player may protect an ally; otherwise
       // occasional ally plays use the strength of their shared relationship.
       const friends=allies(id).filter(t=>!safe.has(t));
@@ -500,7 +520,7 @@ function advanceEvent(s, random = Math.random,choice=null) {
       }
       const alliances=[];
       for(const tribe of s.tribes) {
-        const members=tribe.members.filter(()=>random()<0.4).map(p=>p.id);
+        const members=tribe.members.filter(p=>random()<(p.id===s.player?0.45:0.4)).map(p=>p.id);
         if(members.length>1)alliances.push({number:++number,tribe:tribe.id,members});
       }
       event={type:'events',round,alliances,dissolved,abandoned,expanded};
@@ -627,6 +647,7 @@ function validateSeason(s) {
   if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
   if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
   if(s.advantageTest!==undefined&&(s.advantageTest!==true||s.format!==3||!s.reviewTest||s.targetTest))return false;
+  if(s.advantageExpansionRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageExpansionRound)||s.advantageExpansionRound<1||s.advantageExpansionRound>s.round+1))return false;
   if(s.advantageUpdateRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageUpdateRound)||s.advantageUpdateRound<1||s.advantageUpdateRound>s.round+1))return false;
   if(s.player!==undefined&&(!hasAlliancePage(s)||!castFor(s).some(p=>p.id===s.player)))return false;
   const phases = ['events','challenge','targets','council','elimination','swap','merge','final','winner','complete'];
@@ -701,7 +722,7 @@ function validateSeason(s) {
   if(s.voteSession!==undefined) {
     if(s.next!=='council'||!initialVotePrompt(s)||!s.voteSession||
       !Number.isInteger(s.voteSession.seed)||s.voteSession.seed<0||s.voteSession.seed>4294967295||
-      !Array.isArray(s.voteSession.choices)||!s.voteSession.choices.length||!s.voteSession.choices.every(id=>castIds.has(id)||s.advantageTest&&typeof id==='string'&&(id==='pass'||/^(idol|extra|steal|block):[a-z]+$/.test(id))))return false;
+      !Array.isArray(s.voteSession.choices)||!s.voteSession.choices.length||!s.voteSession.choices.every(id=>castIds.has(id)||s.advantageTest&&typeof id==='string'&&(id==='pass'||/^(idol|extra|steal|block|coin):[a-z]+$/.test(id))))return false;
     if(s.advantageTest&&s.voteSession.seed!==eventOf(s,s.round,'targets').seed)return false;
     try {const partial=partialCouncil(s);if(!partial.prompt||s.voteSession.revealed!==undefined&&(!Number.isInteger(s.voteSession.revealed)||s.voteSession.revealed<0||s.voteSession.revealed>revealTotal(partial)))return false;} catch{return false;}
   }
@@ -764,12 +785,15 @@ function validateHistory(s) {
       }
       if(s.advantageTest) {
         const finds=e.finds;
-        if(!Array.isArray(finds)||finds.length!==(advantagePhase(s,living().length)?tribes.length*4:0))return false;
-        const keys=new Set();
+        const types=advantagePhase(s,living().length)?advantageTypesFor(s,round):[];
+        if(!Array.isArray(finds)||finds.length!==tribes.length*types.length)return false;
+        const counts=new Map();
         for(const f of finds) {
-          if(!f||!Object.hasOwn(ADVANTAGES,f.type)||!tribes.find(t=>t.id===f.tribe)?.members.includes(f.id)||keys.has(f.tribe+':'+f.type))return false;
-          keys.add(f.tribe+':'+f.type);
+          if(!f||!types.includes(f.type)||!tribes.find(t=>t.id===f.tribe)?.members.includes(f.id))return false;
+          const key=f.tribe+':'+f.type;
+          counts.set(key,(counts.get(key)||0)+1);
         }
+        for(const t of tribes)for(const type of new Set(types))if(counts.get(t.id+':'+type)!==types.filter(x=>x===type).length)return false;
       }
       phase='challenge';
     } else if(phase==='challenge') {
@@ -898,6 +922,10 @@ function decodeSave(raw) {
       const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
       s.advantageUpdateRound=s.round+(committed?1:0);
     }
+    // Existing camps keep their recorded inventory; expansion starts at the
+    // next not-yet-recorded distribution phase, without adding retroactive finds.
+    if(s.advantageTest&&s.advantageExpansionRound===undefined)
+      s.advantageExpansionRound=s.round+(eventOf(s,s.round,'events')?1:0);
     return upgradeTargetSeason(s);
   } catch { return null; }
 }
@@ -1041,7 +1069,7 @@ function contestantRow(id, detail = '') {
 function votesPanel(ballots, label, plays=[]) {
   const wrap = node('div', null, 'vote-panel');
   wrap.append(node('h3', label));
-  const canceled=id=>plays.some(p=>p.type==='idol'&&p.target===id);
+  const canceled=id=>plays.some(p=>protectionPlay(p)&&p.target===id);
   const summary = tally(ballots.filter(b=>!canceled(b.target))).map(v => nameOf(v.id) + ' ' + v.votes).join(', ');
   wrap.append(node('p', summary, 'vote-summary'));
   const list = node('ul', null, 'ballot-list');
@@ -1062,12 +1090,12 @@ function revealPanel(e) {
       const votes=r.order.slice(0,count);
       const list=node('div',null,'read-votes');
       for(const id of votes) {
-        const canceled=e.plays?.some(p=>p.type==='idol'&&p.target===id);
+        const canceled=e.plays?.some(p=>protectionPlay(p)&&p.target===id);
         const slip=node('span',nameOf(id)+(canceled?' · Does not count':''),'vote-slip');
         slip.style.borderBottomColor=byId(id).color;
         list.append(slip);
       }
-      panel.append(list,node('p',tally(votes.filter(id=>!e.plays?.some(p=>p.type==='idol'&&p.target===id)).map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));
+      panel.append(list,node('p',tally(votes.filter(id=>!e.plays?.some(p=>protectionPlay(p)&&p.target===id)).map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));
     }
     wrap.append(panel);
     remaining-=r.order.length;
@@ -1235,13 +1263,13 @@ function renderAdvantagePlays(plays) {
   const section=node('section',null,'alliance-group');
   section.append(node('h3','Advantages played'));
   const list=node('ul',null,'alliance-changes');
-  for(const p of plays)list.append(node('li',nameOf(p.id)+' played '+ADVANTAGES[p.type]+(p.type==='extra'?'.':' on '+nameOf(p.target)+'.')));
+  for(const p of plays)list.append(node('li',nameOf(p.id)+' played '+ADVANTAGES[p.type]+(p.type==='coin'?(p.success?' — Safe!':' — Not Safe.') : p.type==='extra'?'.':' on '+nameOf(p.target)+'.')));
   section.append(list);eventPanel.append(section);
 }
 function renderPlayerVote(prompt) {
   const section=node('section',null,'player-ballot');
   const action=prompt.kind==='voting-advantage'||prompt.kind==='idol';
-  section.append(node('h2',prompt.kind==='idol'?'Play an immunity idol?':prompt.kind==='voting-advantage'?'Use a voting advantage?':prompt.jury?'Cast your jury vote':prompt.previous.length?'Cast your revote':'Cast your vote'));
+  section.append(node('h2',prompt.kind==='idol'?'Play an immunity advantage?':prompt.kind==='voting-advantage'?'Use a voting advantage?':prompt.jury?'Cast your jury vote':prompt.previous.length?'Cast your revote':'Cast your vote'));
   if(prompt.ballotCount>1)section.append(node('p','Ballot '+prompt.ballotIndex+' of '+prompt.ballotCount));
   const grid=node('div',null,'choice-grid');
   for(const option of prompt.options) {
@@ -1250,7 +1278,7 @@ function renderPlayerVote(prompt) {
     if(action) {
       const [type,id]=option.split(':');
       if(id) {const swatch=node('span',null,'contestant-swatch');swatch.style.backgroundColor=byId(id).color;button.append(swatch);}
-      button.append(node('span',option==='pass'?'Do not play':ADVANTAGES[type]+(type==='extra'?'':' on '+nameOf(id))));
+      button.append(node('span',option==='pass'?'Do not play':ADVANTAGES[type]+(type==='coin'?' (50% immunity)':type==='extra'?'':' on '+nameOf(id))));
     } else {
       const swatch=node('span',null,'contestant-swatch');swatch.style.backgroundColor=byId(option).color;
       button.append(swatch,node('span',nameOf(option)));
@@ -1299,7 +1327,7 @@ function renderSeason() {
     const rounds=e.rounds||[{label:final?'Jury votes':'Votes',ballots:e.ballots},...(e.revotes?.length?[{label:'Revote',ballots:e.revotes}]:[])];
     for(const r of rounds) {
       if(!season.player)eventPanel.append(votesPanel(r.ballots,r.label,e.plays));
-      else {const section=node('div',null,'vote-panel');section.append(node('h3',r.label),node('p',tally(r.ballots.filter(b=>!e.plays?.some(p=>p.type==='idol'&&p.target===b.target))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));const own=r.ballots.filter(b=>b.voter===season.player);if(own.length)section.append(node('p','Your vote'+(own.length>1?'s':'')+': '+own.map(b=>nameOf(b.target)+(e.plays?.some(p=>p.type==='idol'&&p.target===b.target)?' (does not count)':'')).join(', ')));eventPanel.append(section);}
+      else {const section=node('div',null,'vote-panel');section.append(node('h3',r.label),node('p',tally(r.ballots.filter(b=>!e.plays?.some(p=>protectionPlay(p)&&p.target===b.target))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));const own=r.ballots.filter(b=>b.voter===season.player);if(own.length)section.append(node('p','Your vote'+(own.length>1?'s':'')+': '+own.map(b=>nameOf(b.target)+(e.plays?.some(p=>protectionPlay(p)&&p.target===b.target)?' (does not count)':'')).join(', ')));eventPanel.append(section);}
     }
     if(final) eventPanel.append(node('p','Winner: '+nameOf(season.winner),'event-result'));
     else renderElimination(e,eventOf(season,p.round,'elimination'));
