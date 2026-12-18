@@ -1,4 +1,4 @@
-// Survivor Simulator v0.42: distributed advantages and private strategic play.
+// Survivor Simulator v0.43: idol-first reveals and more patient advantage play.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -53,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -263,6 +263,17 @@ function inventoryAt(s,round=s.round) {
 // Estimate exposure from only public tribe membership, immunity and one's own
 // alliances. No incoming ballots, secret rival alliances or inventories are read.
 const STRATEGY={early:.045,danger:.19,late:.37,ally:.38};
+const updatedAdvantages=s=>s.advantageUpdateRound!==undefined&&s.round>=s.advantageUpdateRound;
+// Encourage patience early without changing final-round urgency or removing risk.
+function advantageTiming(s,remaining) {
+  if(!updatedAdvantages(s))return 1;
+  return remaining>=30?.60:remaining>15?.75:remaining>9?.90:1;
+}
+function idolFirstOrder(ballots,safe,random) {
+  const invalid=ballots.filter(b=>safe.has(b.target));
+  const valid=ballots.filter(b=>!safe.has(b.target));
+  return [...shuffle(invalid,random).map(b=>b.target),...orderVotes(valid,random)];
+}
 function perceivedDanger(id,ids,immune,alliances) {
   if(id===immune)return 0;
   const allies=ids.filter(other=>other!==id&&sharedAlliances(id,other,alliances)>0);
@@ -311,7 +322,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       if(!has(id,type))continue;
       const candidates=voteTargets(id).filter(t=>!allies(id).includes(t));
       if(type!=='extra'&&!candidates.length)continue;
-      const chance=remaining===6?1:Math.min(.95,strategy.early+strategy.danger*danger(id)+(close?.13:0)+(remaining<=9?strategy.late:0));
+      const chance=remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(close?.13:0)+(remaining<=9?strategy.late:0)));
       if(random()<chance) {
         take(id,type,type==='extra'?id:pick(candidates,random));
         if(remaining===6)while(has(id,type)) {
@@ -352,7 +363,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       if(friends.length&&(!target||random()<strategy.ally*(1-danger(id))))target=pick(friends,random);
       if(!target)continue;
       const estimatedDanger=perceivedDanger(target,ids,immune,ownAlliance(id));
-      const chance=remaining===5?1:Math.min(.95,strategy.early+strategy.danger*estimatedDanger+(remaining<=8?strategy.late:0));
+      const chance=remaining===5?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*estimatedDanger+(remaining<=8?strategy.late:0)));
       if(random()<chance) {
         take(id,'idol',target);
         if(remaining===5)while(has(id,'idol')&&legal().length>1) {
@@ -364,7 +375,10 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       }
     }
   }
-  const addRound=(label,b,relaxed=false)=>{const r=makeRevealRound(label,b,random);if(relaxed)r.relaxed=true;rounds.push(r);};
+  const addRound=(label,b,relaxed=false)=>{
+    const r=updatedAdvantages(s)?{label,ballots:b,order:idolFirstOrder(b,safe,random)}:makeRevealRound(label,b,random);
+    if(relaxed)r.relaxed=true;rounds.push(r);
+  };
   const count=b=>topTargets(b.filter(x=>!safe.has(x.target)));
   addRound('Votes',ballots);
   let tied=count(ballots),revotes=[],hasRevote=false;
@@ -613,6 +627,7 @@ function validateSeason(s) {
   if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
   if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
   if(s.advantageTest!==undefined&&(s.advantageTest!==true||s.format!==3||!s.reviewTest||s.targetTest))return false;
+  if(s.advantageUpdateRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageUpdateRound)||s.advantageUpdateRound<1||s.advantageUpdateRound>s.round+1))return false;
   if(s.player!==undefined&&(!hasAlliancePage(s)||!castFor(s).some(p=>p.id===s.player)))return false;
   const phases = ['events','challenge','targets','council','elimination','swap','merge','final','winner','complete'];
   if (seasonal(s)&&!Array.isArray(s.initialTribes)) return false;
@@ -876,6 +891,12 @@ function decodeSave(raw) {
     if(s.voteSession) {
       if(s.voteSession.revealed===undefined)s.voteSession.revealed=0;
       s.pageIndex=inferredPage(s)+1;
+    }
+    // Do not change a council whose ballots or player choices are already locked.
+    // Historical rounds retain their original strategy and reveal order for replay.
+    if(s.advantageTest&&s.advantageUpdateRound===undefined) {
+      const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
+      s.advantageUpdateRound=s.round+(committed?1:0);
     }
     return upgradeTargetSeason(s);
   } catch { return null; }
