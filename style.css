@@ -351,3 +351,14 @@ body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) .version-cou
 
 /* v0.29: seasonal tribe headings use their assigned colors. */
 .tribe h2 { font-weight:700; }
+
+/* v0.30: alliance experiment */
+.alliance-group { margin:22px 0; }
+.alliance-group h3 { font-size:1.04rem; margin:0 0 10px; }
+.alliance-row { padding:10px 0; border-bottom:1px solid var(--gold); }
+.alliance-heading { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; }
+.alliance-location,.alliance-empty { font-size:.8rem; color:var(--ink); opacity:.8; }
+.alliance-members { display:flex; flex-wrap:wrap; gap:9px 15px; }
+.alliance-members li { display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; border:0; font-size:.8rem; min-width:44px; }
+.alliance-members .contestant-swatch { width:35px; height:35px; }
+.alliance-out { opacity:.4; text-decoration:line-through; }
