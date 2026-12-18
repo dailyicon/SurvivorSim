@@ -1,4 +1,4 @@
-// Survivor Simulator v0.34: experimental alliance abandonment and expansion.
+// Survivor Simulator v0.35: 48-color seasons with five tribe swaps.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -7,22 +7,34 @@ const TEST_CAST = Object.freeze([
   ['Pink', '#E27FA8'], ['Cyan', '#43BFCB'], ['Lime', '#A2CC42'],
   ['Brown', '#885A3D'], ['Black', '#292929'], ['White', '#EEEEEE'],
   ['Teal','#008B80'], ['Navy','#203D79'], ['Maroon','#842F48'],
-  ['Gray','#84888C'], ['Magenta','#C72A91'], ['Peach','#F3B194']
+  ['Gray','#84888C'], ['Magenta','#C72A91'], ['Peach','#F3B194'],
+  ['Coral','#F06455'], ['Salmon','#FA8072'], ['Crimson','#B91D47'],
+  ['Scarlet','#FF351F'], ['Burgundy','#641D38'], ['Rose','#C94F78'],
+  ['Fuchsia','#E42CD0'], ['Lavender','#B9A0DF'], ['Lilac','#CD8BC5'],
+  ['Violet','#7434DE'], ['Indigo','#483092'], ['Plum','#693E75'],
+  ['Sky','#77B7EF'], ['Azure','#0085F5'], ['Turquoise','#36D5AE'],
+  ['Mint','#A8EAC4'], ['Emerald','#008E52'], ['Forest','#245C35'],
+  ['Olive','#798A38'], ['Chartreuse','#BDEB18'], ['Gold','#D5A400'],
+  ['Amber','#FFBF25'], ['Mustard','#AB861E'], ['Cream','#FFF0B4'],
+  ['Tan','#C8A77D'], ['Beige','#DCD4B6'], ['Copper','#B56C39'],
+  ['Chocolate','#573729'], ['Slate','#536778'], ['Silver','#B9C4CC']
 ].map(([name, color]) => Object.freeze({ id: name.toLowerCase(), name, color })));
 
 
-const LEGACY_RULES=Object.freeze({castSize:12,tribes:2,mergeAt:8,swapAt:null,finalists:2,juryStartsAt:9});
-const RULES=Object.freeze({castSize:18,tribes:3,mergeAt:11,swapAt:14,finalists:2,juryStartsAt:9});
-const rulesFor=s=>s.format===2?RULES:LEGACY_RULES;
+const LEGACY_RULES=Object.freeze({castSize:12,tribes:2,mergeAt:8,swapAt:Object.freeze([]),swapTribes:2,finalists:2,juryStartsAt:9});
+const PREVIOUS_RULES=Object.freeze({castSize:18,tribes:3,mergeAt:11,swapAt:Object.freeze([14]),swapTribes:2,finalists:2,juryStartsAt:9});
+const RULES=Object.freeze({castSize:48,tribes:3,mergeAt:15,swapAt:Object.freeze([42,36,30,24,18]),swapTribes:3,finalists:2,juryStartsAt:9});
+const rulesFor=s=>s.format===3?RULES:s.format===2?PREVIOUS_RULES:LEGACY_RULES;
+const seasonal=s=>s.format===2||s.format===3;
 const castFor=s=>TEST_CAST.slice(0,rulesFor(s).castSize);
 const SEASONAL=[['Spring','#449954'],['Summer','#D5A400'],['Fall','#E68B37'],['Winter','#69B8E6']];
 function tribeInfo(s,i) {
-  if(i===3) return {id:'merged',name:s.format===2?'Winter':'Merged Tribe',...(s.format===2?{color:SEASONAL[3][1]}:{})};
-  return {id:'tribe-'+(i+1),name:s.format===2?SEASONAL[i][0]:'Tribe '+(i+1),...(s.format===2?{color:SEASONAL[i][1]}:{})};
+  if(i===3) return {id:'merged',name:seasonal(s)?'Winter':'Merged Tribe',...(seasonal(s)?{color:SEASONAL[3][1]}:{})};
+  return {id:'tribe-'+(i+1),name:seasonal(s)?SEASONAL[i][0]:'Tribe '+(i+1),...(seasonal(s)?{color:SEASONAL[i][1]}:{})};
 }
 function nextPhase(s,remaining,merged) {
   const r=rulesFor(s);
-  return remaining===r.finalists?'final':!merged&&remaining===r.mergeAt?'merge':r.swapAt===remaining?'swap':s.allianceTest?'events':'challenge';
+  return remaining===r.finalists?'final':!merged&&remaining===r.mergeAt?'merge':!merged&&r.swapAt.includes(remaining)?'swap':s.allianceTest?'events':'challenge';
 }
 const pick = (items, random) => {
   if (!items.length) throw new Error('Empty choice');
@@ -39,10 +51,10 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random) {
-  const cast=shuffle(TEST_CAST,random).map(p=>({...p}));
-  const s={format:2,allianceTest:true,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
-  s.tribes=Array.from({length:3},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*6,i*6+6)}));
+  const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
+  s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
   s.initialTribes=s.tribes.map(t=>t.members.map(p=>p.id));
   return s;
 }
@@ -224,7 +236,7 @@ function advanceEvent(s, random = Math.random) {
       } else {
         const loser=pick(s.tribes,random);
         const winners=s.tribes.filter(t=>t!==loser);
-        if(s.format===2) {
+        if(seasonal(s)) {
           s.immunity={type:'tribal',ids:winners.map(t=>t.id),losing:loser.id};
           event={type:'challenge',round,individual:false,winners:winners.map(t=>t.name),losing:loser.name};
         } else {
@@ -248,7 +260,7 @@ function advanceEvent(s, random = Math.random) {
       const place = active(s).length;
       const tribe = s.tribes.find(t => t.id === s.pending.tribe);
       tribe.members = tribe.members.filter(p => p.id !== id);
-      const juror = place <= RULES.juryStartsAt;
+      const juror = place <= rulesFor(s).juryStartsAt;
       s.eliminated.push({id, place, juror});
       if (juror) s.jury.push(id);
       event = {type:'elimination', round, id, place, juror};
@@ -259,7 +271,8 @@ function advanceEvent(s, random = Math.random) {
     }
     case 'swap': {
       const cast=shuffle(active(s),random);
-      s.tribes=[0,1].map(i=>({...tribeInfo(s,i),members:cast.slice(i*7,i*7+7)}));
+      const count=rulesFor(s).swapTribes, size=cast.length/count;
+      s.tribes=Array.from({length:count},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
       s.next=s.allianceTest?'events':'challenge';
       event={type:'swap',round,tribes:s.tribes.map(t=>({id:t.id,members:t.members.map(p=>p.id)}))};
       break;
@@ -300,22 +313,25 @@ function validateSeason(s) {
       !Array.isArray(s.tribes) || !Array.isArray(s.eliminated) ||
       !Array.isArray(s.jury) || !Array.isArray(s.history)) return false;
   const r=rulesFor(s);
-  if(s.format!==undefined&&s.format!==2)return false;
-  if(s.allianceTest!==undefined&&(s.format!==2||s.allianceTest!==true))return false;
+  if(s.format!==undefined&&!seasonal(s))return false;
+  if(s.allianceTest!==undefined&&(!seasonal(s)||s.allianceTest!==true))return false;
   const phases = ['events','challenge','council','elimination','swap','merge','final','winner','complete'];
-  if (s.initialTribes!==undefined && (!Array.isArray(s.initialTribes)||s.initialTribes.length!==r.tribes||s.initialTribes.some(t=>!Array.isArray(t)||t.length!==6))) return false;
+  if (seasonal(s)&&!Array.isArray(s.initialTribes)) return false;
+  if (s.format===3&&s.allianceTest!==true)return false;
+  if (s.initialTribes!==undefined && (!Array.isArray(s.initialTribes)||s.initialTribes.length!==r.tribes||s.initialTribes.some(t=>!Array.isArray(t)||t.length!==r.castSize/r.tribes))) return false;
   if (s.pageIndex!==undefined && (!Number.isInteger(s.pageIndex) || s.pageIndex<0 || s.pageIndex>=pagesFor(s).length)) return false;
   if (!phases.includes(s.next) || !Number.isInteger(s.round) || s.round < 1 || s.round > r.castSize-1 ||
-      s.tribes.length !== (s.merged ? 1 : s.format===2&&!s.history.some(e=>e?.type==='swap')?3:2)) return false;
+      s.tribes.length !== (s.merged ? 1 : s.history.some(e=>e?.type==='swap')?r.swapTribes:r.tribes)) return false;
   const ids=s.merged?['merged']:Array.from({length:s.tribes.length},(_,i)=>'tribe-'+(i+1));
   if (!s.tribes.every((t,i) => t && t.id === ids[i] && typeof t.name === 'string' &&
       Array.isArray(t.members) && t.members.length && t.members.every(p => p && byId(p.id) &&
       p.name === byId(p.id).name && p.color === byId(p.id).color))) return false;
   const living = active(s).map(p=>p.id);
   const dead = s.eliminated.map(e=>e?.id);
-  if (living.length < 2 || new Set([...living,...dead]).size !== r.castSize ||
+  const castIds=new Set(castFor(s).map(p=>p.id));
+  if (living.length < 2 || ![...living,...dead].every(id=>castIds.has(id)) || new Set([...living,...dead]).size !== r.castSize ||
       living.length + dead.length !== r.castSize || !dead.every(id=>byId(id))) return false;
-  if (!s.eliminated.every((e,i)=>e.place === r.castSize-i && e.juror === (e.place<=9)) ||
+  if (!s.eliminated.every((e,i)=>e.place === r.castSize-i && e.juror === (e.place<=r.juryStartsAt)) ||
       JSON.stringify(s.jury) !== JSON.stringify(s.eliminated.filter(e=>e.juror).map(e=>e.id)) ||
       s.round !== dead.length+1) return false;
   const validBallots = b => Array.isArray(b) && b.every(v=>v && byId(v.voter) && byId(v.target));
@@ -324,7 +340,7 @@ function validateSeason(s) {
   if (['council','elimination'].includes(s.next)) {
     const im = s.immunity;
     if (!im || (s.merged ? im.type !== 'individual' || !living.includes(im.id)
-      : im.type !== 'tribal' || !ids.includes(im.losing) || (s.format===2 ? !Array.isArray(im.ids)||JSON.stringify(im.ids)!==JSON.stringify(ids.filter(id=>id!==im.losing)) : !ids.includes(im.id)||im.id===im.losing))) return false;
+      : im.type !== 'tribal' || !ids.includes(im.losing) || (seasonal(s) ? !Array.isArray(im.ids)||JSON.stringify(im.ids)!==JSON.stringify(ids.filter(id=>id!==im.losing)) : !ids.includes(im.id)||im.id===im.losing))) return false;
   } else if (s.immunity !== null) return false;
   if (s.next === 'elimination') {
     if (!validCouncil(s.pending) || !s.tribes.find(t=>t.id===s.pending.tribe)?.members.some(p=>p.id===s.pending.eliminated) ||
@@ -336,7 +352,7 @@ function validateSeason(s) {
   if (s.next==='complete' ? !living.includes(s.winner) : s.winner!==null) return false;
   if (['final','winner','complete'].includes(s.next) && (living.length!==2 || s.jury.length!==7)) return false;
   if (s.next==='merge' && (s.merged || living.length!==r.mergeAt)) return false;
-  if(s.next==='swap'&&(s.format!==2||s.merged||living.length!==r.swapAt))return false;
+  if(s.next==='swap'&&(!seasonal(s)||s.merged||!r.swapAt.includes(living.length)))return false;
   if (s.next==='challenge' && living.length<=2) return false;
   const validReveal = e => {
     if (e.rounds===undefined) return e.revealed===undefined;
@@ -353,10 +369,10 @@ function validateSeason(s) {
     if (!e || !Number.isInteger(e.round) || !validReveal(e)) return false;
     switch(e.type) {
       case 'events': return s.allianceTest===true&&Array.isArray(e.alliances);
-      case 'challenge': return typeof e.individual==='boolean' && (e.individual ? !!byId(e.winner) : (s.format===2?Array.isArray(e.winners):typeof e.winner==='string') && typeof e.losing==='string');
+      case 'challenge': return typeof e.individual==='boolean' && (e.individual ? !!byId(e.winner) : (seasonal(s)?Array.isArray(e.winners):typeof e.winner==='string') && typeof e.losing==='string');
       case 'council': return validCouncil(e) && typeof e.tribe==='string';
       case 'elimination': return !!byId(e.id) && Number.isInteger(e.place) && typeof e.juror==='boolean';
-      case 'swap': return s.format===2&&Array.isArray(e.tribes)&&e.tribes.length===2;
+      case 'swap': return seasonal(s)&&Array.isArray(e.tribes)&&e.tribes.length===r.swapTribes;
       case 'merge': return e.count===r.mergeAt;
       case 'final': return validBallots(e.ballots) && e.ballots.length===7;
       case 'winner': return !!byId(e.winner) && !!byId(e.runnerUp) && validBallots(e.ballots);
@@ -374,7 +390,7 @@ function validateHistory(s) {
   const sameSet=(a,b)=>same([...a].sort(),[...b].sort());
   const r=rulesFor(s);
   const initial=originalTribes(s);
-  if(initial.length!==r.tribes||initial.some(t=>t.members.length!==6)||
+  if(initial.length!==r.tribes||initial.some(t=>t.members.length!==r.castSize/r.tribes)||
       !sameSet(initial.flatMap(t=>t.members),castFor(s).map(p=>p.id))) return false;
   let tribes=initial.map(t=>({...t,members:[...t.members]}));
   let round=1, phase=s.allianceTest?'events':'challenge', immunity=null, pending=null, merged=false,winner=null;
@@ -431,7 +447,7 @@ function validateHistory(s) {
         const lose=tribes.find(t=>t.name===e.losing);
         if(!lose)return false;
         const wins=tribes.filter(t=>t!==lose);
-        if(s.format===2){
+        if(seasonal(s)){
           if(!same(e.winners,wins.map(t=>t.name)))return false;
           immunity={type:'tribal',ids:wins.map(t=>t.id),losing:lose.id};
         }else{
@@ -472,15 +488,15 @@ function validateHistory(s) {
       }
       pending={...e,tribe:tribe.id};phase='elimination';
     } else if(phase==='elimination') {
-      if(!pending||e.id!==pending.eliminated||e.place!==living().length||e.juror!==(e.place<=RULES.juryStartsAt))return false;
+      if(!pending||e.id!==pending.eliminated||e.place!==living().length||e.juror!==(e.place<=r.juryStartsAt))return false;
       const tribe=tribes.find(t=>t.id===pending.tribe);
       tribe.members=tribe.members.filter(id=>id!==e.id);
       dead.push({id:e.id,place:e.place,juror:e.juror});if(e.juror)jury.push(e.id);
       pending=null;immunity=null;round++;
       phase=nextPhase(s,living().length,merged);
     } else if(phase==='swap') {
-      if(s.format!==2||living().length!==r.swapAt||!Array.isArray(e.tribes)||e.tribes.length!==2||
-        !e.tribes.every((t,i)=>t.id===tribeInfo(s,i).id&&Array.isArray(t.members)&&t.members.length===7)||
+      if(!seasonal(s)||!r.swapAt.includes(living().length)||!Array.isArray(e.tribes)||e.tribes.length!==r.swapTribes||
+        !e.tribes.every((t,i)=>t.id===tribeInfo(s,i).id&&Array.isArray(t.members)&&t.members.length===living().length/r.swapTribes)||
         !sameSet(e.tribes.flatMap(t=>t.members),living()))return false;
       tribes=e.tribes.map((t,i)=>({...tribeInfo(s,i),members:[...t.members]}));phase=s.allianceTest?'events':'challenge';
     } else if(phase==='merge') {
@@ -498,7 +514,7 @@ function validateHistory(s) {
   }
   if(s.next!==phase||s.round!==round||s.merged!==merged||s.winner!==winner||
      !same(s.eliminated,dead)||!same(s.jury,jury)||!same(s.immunity,immunity))return false;
-  if(!s.tribes.every((t,i)=>t.id===tribes[i]?.id&&t.name===tribes[i]?.name&&(s.format!==2||t.color===tribes[i]?.color)&&sameSet(t.members.map(p=>p.id),tribes[i].members)))return false;
+  if(!s.tribes.every((t,i)=>t.id===tribes[i]?.id&&t.name===tribes[i]?.name&&(!seasonal(s)||t.color===tribes[i]?.color)&&sameSet(t.members.map(p=>p.id),tribes[i].members)))return false;
   if(phase==='elimination') {
     for(const k of ['tribe','ballots','revotes','eliminated','method','tied','rounds'])
       if(!same(s.pending[k],pending[k]))return false;
@@ -528,8 +544,13 @@ function makePages(n,experiment=false){return Object.freeze([
   ...Array.from({length:n},(_,i)=>(experiment?['status','events','challenge','council','votes']:['status','challenge','council','votes']).map(type=>({round:i+1,type}))).flat(),
   {round:n+1,type:'final'},{round:n+1,type:'jury-votes'},{round:n+2,type:'results'}
 ]);}
-const LEGACY_PAGES=makePages(10), NEW_PAGES=makePages(16), EXPERIMENT_PAGES=makePages(16,true);
-const pagesFor=s=>s.allianceTest?EXPERIMENT_PAGES:s.format===2?NEW_PAGES:LEGACY_PAGES;
+const pageCache=new Map();
+function pagesFor(s) {
+  const n=rulesFor(s).castSize-rulesFor(s).finalists, experiment=s.allianceTest===true;
+  const key=n+':'+experiment;
+  if(!pageCache.has(key))pageCache.set(key,makePages(n,experiment));
+  return pageCache.get(key);
+}
 const lastPage=s=>pagesFor(s).length-1;
 const episodeLabel=(s,round)=>round<=rulesFor(s).castSize-2?'Episode '+round:round===rulesFor(s).castSize-1?'Finale':'Results';
 const PAGE_LABELS = {status:'Tribe Status',events:'Events',challenge:'Immunity Challenge',council:'Tribal Council',votes:'The Votes',final:'Final Tribal Council','jury-votes':'The Votes',results:'Results'};
@@ -667,6 +688,7 @@ function renderNavigation() {
   const frontier=frontierOf(season);
   const allPages=pagesFor(season),current=allPages[selectedPage];
   const finalRound=rulesFor(season).castSize;
+  const previousScroll=episodeNav.scrollTop;
   episodeNav.replaceChildren();
   for(let round=1;round<=finalRound;round++) {
     const pages=allPages.map((p,index)=>({...p,index})).filter(p=>p.round===round);
@@ -691,6 +713,13 @@ function renderNavigation() {
     }
     episodeNav.append(group);
   }
+  episodeNav.scrollTop=previousScroll;
+  const selected=episodeNav.querySelector('.selected-episode');
+  if(selected&&episodeNav.scrollHeight>episodeNav.clientHeight) {
+    const nav=episodeNav.getBoundingClientRect(), item=selected.getBoundingClientRect();
+    if(item.top<nav.top)episodeNav.scrollTop-=nav.top-item.top;
+    else if(item.bottom>nav.bottom)episodeNav.scrollTop+=item.bottom-nav.bottom;
+  }
 }
 function selectPage(index) {
   if(!season||index<0||index>frontierOf(season)) return;
@@ -710,11 +739,15 @@ function renderTribes(round) {
     section.append(list); tribeList.append(section);
   }
 }
+function ordinal(n) {
+  const last=n%10, tens=n%100;
+  return n+(tens>=11&&tens<=13?'th':last===1?'st':last===2?'nd':last===3?'rd':'th');
+}
 function renderElimination(e,outcome) {
   if(!outcome) return;
   if(e.method==='rocks'||e.method==='fire')
     eventPanel.append(node('p',(e.method==='rocks'?'Rock draw':'Fire-making')+': '+nameOf(outcome.id)+' loses.'));
-  eventPanel.append(node('p',nameOf(outcome.id)+', '+outcome.place+(outcome.place===3?'rd':'th')+' place','event-result'));
+  eventPanel.append(node('p',nameOf(outcome.id)+', '+ordinal(outcome.place)+' place','event-result'));
   if(outcome.juror) eventPanel.append(node('p','Joins the jury.'));
 }
 function renderAllianceEvents(round) {
@@ -788,7 +821,7 @@ function renderSeason() {
     results.append(node('h2','Final placements'));
     const list=node('ul',null,'tribe-members');
     list.append(contestantRow(season.winner,'1st'),contestantRow(active(season).find(p=>p.id!==season.winner).id,'2nd'));
-    for(const e of [...season.eliminated].reverse()) list.append(contestantRow(e.id,e.place+(e.place===3?'rd':'th')+(e.juror?' (Jury)':'')));
+    for(const e of [...season.eliminated].reverse()) list.append(contestantRow(e.id,ordinal(e.place)+(e.juror?' (Jury)':'')));
     results.append(list);
   }
   const reading=selectedPage===frontier && (p.type==='council'&&season.next==='elimination'||p.type==='final'&&season.next==='winner');

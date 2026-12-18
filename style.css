@@ -362,3 +362,7 @@ body:has(.season-screen:not([hidden]), .saved-screen:not([hidden])) .version-cou
 .alliance-members li { display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; border:0; font-size:.8rem; min-width:44px; }
 .alliance-members .contestant-swatch { width:35px; height:35px; }
 .alliance-out { opacity:.4; text-decoration:line-through; }
+
+/* v0.35: keep the longer season navigator compact on small screens. */
+@media(max-width:600px) { .episode-nav { max-height:240px; overflow:auto; } }
+.cast-grid li { min-width:0; overflow-wrap:anywhere; }
