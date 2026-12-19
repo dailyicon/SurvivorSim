@@ -1,4 +1,4 @@
-// Survivor Simulator v0.46: add Safety Without Power and Bank Your Vote.
+// Survivor Simulator v0.47: larger tribe advantage pools and double merge distribution.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -53,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,advantageQuantityRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -241,7 +241,13 @@ function council(members, immune, random, alliances=[], plans=null, human=null) 
 // keep their original rules. All four finds are independent, including duplicates.
 const ADVANTAGES={idol:'Immunity Idol',extra:'Extra Vote',steal:'Vote Steal',block:'Vote Block',coin:'50/50 Coin',swp:'Safety Without Power',bank:'Bank Your Vote'};
 const protectionPlay=p=>p.type==='idol'||p.type==='coin'&&p.success===true;
-const advantageTypesFor=(s,round=s.round)=>s.advantageRotationRound!==undefined&&round>=s.advantageRotationRound?['idol','idol','extra','steal','block','coin','swp','bank']:s.advantageExpansionRound!==undefined&&round>=s.advantageExpansionRound?['idol','idol','extra','steal','block','coin']:['idol','extra','steal','block'];
+const advantageTypesFor=(s,round=s.round)=>{
+  if(s.advantageQuantityRound!==undefined&&round>=s.advantageQuantityRound){
+    const pool=['idol','idol','idol','extra','extra','steal','steal','block','block','coin','swp','bank'];
+    return rulesFor(s).castSize-round+1===rulesFor(s).mergeAt?[...pool,...pool]:pool;
+  }
+  return s.advantageRotationRound!==undefined&&round>=s.advantageRotationRound?['idol','idol','extra','steal','block','coin','swp','bank']:s.advantageExpansionRound!==undefined&&round>=s.advantageExpansionRound?['idol','idol','extra','steal','block','coin']:['idol','extra','steal','block'];
+};
 const expiration=type=>type==='idol'?5:type==='bank'?7:6;
 const advantagePhase=(s,n)=>n===rulesFor(s).castSize||rulesFor(s).swapAt.includes(n)||n===rulesFor(s).mergeAt;
 function findAdvantages(s,random) {
@@ -676,6 +682,7 @@ function validateSeason(s) {
   if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
   if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
   if(s.advantageTest!==undefined&&(s.advantageTest!==true||s.format!==3||!s.reviewTest||s.targetTest))return false;
+  if(s.advantageQuantityRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageQuantityRound)||s.advantageQuantityRound<1||s.advantageQuantityRound>s.round+1))return false;
   if(s.advantageRotationRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageRotationRound)||s.advantageRotationRound<1||s.advantageRotationRound>s.round+1))return false;
   if(s.advantageExpansionRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageExpansionRound)||s.advantageExpansionRound<1||s.advantageExpansionRound>s.round+1))return false;
   if(s.advantageUpdateRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageUpdateRound)||s.advantageUpdateRound<1||s.advantageUpdateRound>s.round+1))return false;
@@ -958,6 +965,8 @@ function decodeSave(raw) {
       s.advantageExpansionRound=s.round+(eventOf(s,s.round,'events')?1:0);
     if(s.advantageTest&&s.advantageRotationRound===undefined)
       s.advantageRotationRound=s.round+(eventOf(s,s.round,'events')?1:0);
+    if(s.advantageTest&&s.advantageQuantityRound===undefined)
+      s.advantageQuantityRound=s.round+(eventOf(s,s.round,'events')?1:0);
     return upgradeTargetSeason(s);
   } catch { return null; }
 }

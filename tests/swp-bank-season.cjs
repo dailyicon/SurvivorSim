@@ -33,7 +33,7 @@ for(let seed=1;seed<=150;seed++){
  }
  assert(!inventory.length);
  assert(s.winner&&s.jury.length===7&&s.eliminated.length===46);
- assert(s.history.flatMap(e=>e.finds||[]).length===152);
+ assert(s.history.flatMap(e=>e.finds||[]).length===240);
  if(seed%10===0)assert(validateSeason(s),'save invalid '+seed);
  stats.seasons++;
 }

@@ -14,9 +14,9 @@ function runSeason(seed,player=null,validate=false){
   if(++steps>5000)throw Error('loop');
  }
  assert(s.winner&&s.eliminated.length===46&&s.jury.length===7);
- assert(s.history.filter(e=>e.type==='events').flatMap(e=>e.finds).length===152);
+ assert(s.history.filter(e=>e.type==='events').flatMap(e=>e.finds).length===240);
  const finds=s.history.flatMap(e=>e.finds||[]);
- for(const type of Object.keys(ADVANTAGES))assert.equal(finds.filter(x=>x.type===type).length,type==='idol'?38:19);
+ for(const type of Object.keys(ADVANTAGES))assert.equal(finds.filter(x=>x.type===type).length,type==='idol'?60:['extra','steal','block'].includes(type)?40:20);
  const inventory=[];
  for(const e of s.history){
    if(e.type==='events')inventory.push(...e.finds);
