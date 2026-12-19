@@ -20,4 +20,4 @@ The v0.50 rules apply to new seasons immediately and to existing saves from the 
 6. Otherwise a unique valid plurality is eliminated; a tie triggers a restricted revote. If the tie narrows, revote again. If it persists, the tied contestants are protected and other vulnerable contestants draw rocks; if nobody else is eligible, the tied contestants draw.
 7. Final 4 uses a normal vote and fire-making on a deadlock. At Final 3 the immunity winner decides who joins them at Final 2.
 
-The seven-person jury and Final 2 are unchanged, so a final jury tie is impossible under the current format. If an even-jury format is introduced later, the chosen policy is for the most recently eliminated juror to cast the deciding vote.
+The default remains a seven-person jury and Final 2, so a jury tie is impossible in that preset. Custom formats in v0.51 can use other jury sizes and finalist counts. If the jury ties, the most recently eliminated juror casts the deciding vote between the tied leaders.

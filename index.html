@@ -6,8 +6,8 @@
   <title>Survivor Simulator</title>
   <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/tex-gyre-adventor">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lobster&amp;display=swap">
-  <link rel="stylesheet" href="./style.css?v=0.38">
-  <script src="./app.js?v=0.50" defer></script>
+  <link rel="stylesheet" href="./style.css?v=0.51">
+  <script src="./app.js?v=0.51" defer></script>
 </head>
 <body>
   <main class="landing">
@@ -33,11 +33,15 @@
   <main class="saved-screen mode-screen" id="mode-screen" hidden>
     <button type="button" id="mode-back">Back to menu</button>
     <h1>New Season</h1>
+    <section id="season-setup" class="season-setup" aria-label="Season configuration"></section>
+    <section id="mode-choices" hidden>
+    <button type="button" id="edit-setup">Edit season setup</button>
     <div class="mode-options"><button type="button" id="watch-season">Watch Season</button></div>
     <h2>Interactive Season</h2>
     <p>Choose your color.</p>
     <div id="color-picker" class="choice-grid" aria-label="Choose your color"></div>
     <div class="mode-options"><button type="button" id="play-season" disabled>Start Interactive Season</button></div>
+    </section>
   </main>
   <main class="saved-screen" id="saved-screen" hidden>
     <button type="button" id="saved-back">Back to menu</button>
@@ -63,7 +67,7 @@
       </div>
     </div>
   </main>
-  <footer class="version-counter" aria-label="Version 0.50">v0.50</footer>
+  <footer class="version-counter" aria-label="Version 0.51">v0.51</footer>
 </body>
 </html>
 
