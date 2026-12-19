@@ -6,7 +6,7 @@ for(const [profile,params] of Object.entries(profiles)){
  Object.assign(STRATEGY,params);
  const m={seasons:0,plays:0,idols:0,idolsWithVotes:0,idolsChangedLeader:0,extra:0,steal:0,block:0,premerge:0,lostHolding:0,expired:0,revotes:0,rocks:0,zero:0};
  for(let seed=1;seed<=50;seed++){
-  const random=seededRandom(seed),s=createTestSeason(random);delete s.advantageExpansionRound;let steps=0;
+  const random=seededRandom(seed),s=createTestSeason(random);delete s.advantageExpansionRound;delete s.advantageRotationRound;let steps=0;
   while(s.next!=='complete'){
    const held=s.advantageTest?inventoryAt(s):[];
    const e=advanceEvent(s,random);

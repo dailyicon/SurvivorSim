@@ -24,7 +24,7 @@ for(let seed=1;seed<=50;seed++){
  }
  assert(s.winner&&s.jury.length===7&&s.eliminated.length===46);
  const finds=s.history.flatMap(e=>e.finds||[]);
- assert.equal(finds.length,114);
+ assert.equal(finds.length,152);
  for(const type of Object.keys(ADVANTAGES))assert.equal(finds.filter(f=>f.type===type).length,type==='idol'?38:19);
  if(seed%10===0)assert(validateSeason(s));
 }
