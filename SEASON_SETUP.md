@@ -1,4 +1,4 @@
-# Season customization (v0.51)
+# Season customization (v0.52)
 
 New Season opens the setup editor. Continue to choose spectator or interactive mode. Reset to default restores the original 48-player format.
 
@@ -12,13 +12,13 @@ New Season opens the setup editor. Continue to choose spectator or interactive m
 ## Swaps
 - Add, remove, edit, or clear swaps at any distinct player count strictly between the cast size and merge.
 - Each swap has a selectable number of tribes (2–6, subject to the cast and merge constraints).
-- Randomize schedule rolls the requested number of distinct pre-merge swap thresholds and either a fixed or random viable tribe count. Its result is displayed for review and inspection before starting.
+- Randomize schedule selects distinct pre-merge swap thresholds and either a fixed or random viable tribe count. A fixed count is used exactly; only thresholds that can accommodate it are offered, and the number of swaps is limited to those compatible rounds. The schedule is displayed before starting.
 - All swaps are complete random reshuffles into balanced tribes. No manual assignments or swap protection.
 
 ## Advantages
 - Each of the seven existing types has a per-tribe quantity from 0 to 20; zero disables that type.
 - The merge distribution is 1×, 2×, or 3× the configured per-tribe pool. A one-tribe start has no separate merge distribution.
-- The editor calculates the exact planned distribution total. Existing discovery, expiration, voting strategies and other advantage rules are unchanged.
+- The editor calculates the exact planned distribution total, excluding items whose effective last use has passed. The original expiration dates are retained as limits; a custom finale can make the final playable council earlier. AI urgency and inventory labels use that actual deadline. Bank Your Vote may only be used if another ordinary council remains. Existing saves retain previously recorded finds and council choices; corrections begin at the next uncommitted distribution or council, respectively. Other discovery and voting rules are unchanged.
 
 ## Social dynamics
 - AI and interactive player alliance inclusion, abandonment, and expansion each have independent 0–100% controls. The interactive player remains exempt from randomly abandoning alliances.

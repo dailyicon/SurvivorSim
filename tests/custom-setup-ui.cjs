@@ -36,5 +36,18 @@ document.getElementById('watch-season').click();
 assert(season.customRules.castSize===17&&season.customRules.finalists===3&&season.customRules.juryStartsAt===11);
 assert(season.customRules.social.ai===70&&season.customRules.advantages.idol===2&&season.customRules.swaps.length===2&&season.customRules.mergeMultiplier===3);
 for(let i=0;i<20;i++)nextButton.click();
-assert(validateSeason(season));assert(decodeSave(lastSavedRaw));console.log('Setup DOM controls, autosave and navigation passed.');
+assert(validateSeason(season));assert(decodeSave(lastSavedRaw));
+// With a late merge, preview counts exclude expired items and fixed random
+// schedules offer only rounds that can fit the exact selected tribe count.
+setupDraft={...defaultCustomRules(),castSize:10,tribeSizes:[5,5],mergeAt:6,finalists:2,juryStartsAt:7,swaps:[]};renderSetup();
+changeTest('setup-random-swap-tribes',6);
+assert.equal(randomSwapQuantity,0);assert(findTest(e=>e.tagName==='button'&&e.textContent==='Randomize schedule').disabled);
+setupDraft={...defaultCustomRules(),castSize:16,tribeSizes:[8,8],mergeAt:6,finalists:2,juryStartsAt:9,swaps:[]};renderSetup();
+changeTest('setup-random-swap-count',4);clickTest('Randomize schedule');
+assert.equal(setupDraft.swaps.length,4);assert(setupDraft.swaps.every(x=>x.tribes===6&&x.at>=12));
+setupDraft={...defaultCustomRules(),castSize:12,tribeSizes:[6,6],mergeAt:5,finalists:2,juryStartsAt:9,swaps:[]};renderSetup();
+const metric=findTest(e=>e.className==='setup-metric');
+assert(metric.all().some(e=>e.tagName==='strong'&&e.textContent==='6'));
+assert(metric.all().some(e=>e.tagName==='strong'&&e.textContent==='30'));
+console.log('Setup DOM controls, corrected previews, autosave and navigation passed.');
 `,context);

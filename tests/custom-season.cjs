@@ -46,8 +46,9 @@ for(const [index,cfg] of configs.entries()){
    const n=cfg.castSize-e.round+1,tribes=tribesAt(s,e.round),mult=n===cfg.mergeAt&&cfg.tribeSizes.length>1?cfg.mergeMultiplier:1;
    const phase=n===cfg.castSize||n===cfg.mergeAt||cfg.swaps.some(x=>x.at===n);
    for(const t of tribes)for(const [type,count] of Object.entries(cfg.advantages))
-     assert.equal(e.finds.filter(x=>x.tribe===t.id&&x.type===type).length,phase?count*mult:0);
+     assert.equal(e.finds.filter(x=>x.tribe===t.id&&x.type===type).length,phase&&n>=customDeadline(cfg,type)?count*mult:0);
  }
+ for(const council of s.history.filter(e=>e.type==='council'))for(const play of council.plays)assert(cfg.castSize-council.round+1>=customDeadline(cfg,play.type));
  if(cfg.social.ai===0&&cfg.social.player===0)assert(events.every(e=>!e.alliances.length));
  if(s.history.find(e=>e.type==='winner').tieBreak)ties++;
  const altered=JSON.parse(encodeSave(s));altered.season.customRules.tribeSizes[0]++;
