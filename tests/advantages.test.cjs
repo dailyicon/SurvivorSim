@@ -26,7 +26,7 @@ function runSeason(seed,player=null,validate=false){
      if(p.type==='bank')inventory.push({id:p.id,type:'extra',banked:true});
      if(p.type==='swp'){assert(e.eliminated!==p.id);assert(e.rounds.every(r=>r.ballots.every(b=>b.voter!==p.id&&b.target!==p.id)));}
      if(p.type==='bank')assert(e.rounds.every(r=>r.ballots.every(b=>b.voter!==p.id)));
-     if(protectionPlay(p))assert(e.eliminated!==p.target);
+     if(protectionPlay(p)&&e.resolution!=='all-immune')assert(e.eliminated!==p.target);
      if(p.type==='coin'){assert.equal(p.id,p.target);assert.equal(typeof p.success,'boolean');}
    }
    if(e.type==='elimination')for(let i=inventory.length-1;i>=0;i--)if(inventory[i].id===e.id||e.place===expiration(inventory[i].type))inventory.splice(i,1);

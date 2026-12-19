@@ -1,4 +1,4 @@
-// Survivor Simulator v0.49: smarter advantage targeting, timing, protection and banked votes.
+// Survivor Simulator v0.50: expanded Tribal Council rules and unusual elimination outcomes.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -53,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,advantageQuantityRound:1,advantageStrategyRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,advantageQuantityRound:1,advantageStrategyRound:1,councilRulesRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -282,6 +282,7 @@ function idolFirstOrder(ballots,safe,random) {
   const valid=ballots.filter(b=>!safe.has(b.target));
   return [...shuffle(invalid,random).map(b=>b.target),...orderVotes(valid,random)];
 }
+const expandedCouncilRules=s=>s.councilRulesRound!==undefined&&s.round>=s.councilRulesRound;
 const strategicAdvantages=s=>s.advantageStrategyRound!==undefined&&s.round>=s.advantageStrategyRound;
 // Estimate vulnerability using only ties the decision-maker knows about.
 // Even a contestant who shares alliances with everyone can be vulnerable.
@@ -308,7 +309,7 @@ function perceivedDanger(id,ids,immune,alliances) {
 function councilWithAdvantages(s,members,immune,random,alliances,human=null,strategy=STRATEGY) {
   const ids=members.map(p=>p.id), remaining=active(s).length;
   if(remaining<5)return {...council(members,immune,random,alliances,null,human),plays:[]};
-  const revised=strategicAdvantages(s);
+  const revised=strategicAdvantages(s), expanded=expandedCouncilRules(s);
   const held=inventoryAt(s).filter(x=>ids.includes(x.id));
   const plays=[],safe=new Set(immune?[immune]:[]),weights=Object.fromEntries(ids.map(id=>[id,1])),blocked=new Set(),departed=new Set(),banked=new Set();
   const rounds=[];
@@ -332,7 +333,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     if(type==='steal'||type==='block'){weights[target]--;blocked.add(target);if(type==='steal')weights[id]++;}
   };
   const countVoters=()=>ids.filter(id=>weights[id]>0).length;
-  const voteTargets=id=>ids.filter(other=>other!==id&&!departed.has(other)&&!blocked.has(other)&&(weights[other]>1||countVoters()>2));
+  const voteTargets=id=>ids.filter(other=>other!==id&&!departed.has(other)&&!blocked.has(other)&&(expanded||weights[other]>1||countVoters()>2));
   const has=(id,type)=>held.some(x=>x.id===id&&x.type===type);
   const copies=(id,type)=>held.filter(x=>x.id===id&&x.type===type).length;
   const hasBanked=id=>held.some(x=>x.id===id&&x.type==='extra'&&x.banked);
@@ -345,10 +346,10 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   };
   const usage=(id,type,bonus=0,risk=danger(id))=>strategicUsage(s,remaining,type,risk,copies(id,type),bonus);
   const ask=(id,options,kind,details={})=>human?.voter===id?human.action(options,rounds,kind,{...details,plays:[...plays]}):null;
-  const canLeave=id=>!safe.has(id)&&legal().length>1&&countVoters()>2;
-  const canBank=id=>remaining>6&&!blocked.has(id)&&weights[id]===1&&countVoters()>2;
-  // Departures happen before voting powers are declared. Keep enough
-  // contestants to complete a legitimate elimination.
+  const canLeave=id=>!safe.has(id)&&legal().length>1&&(expanded||countVoters()>2);
+  const canBank=id=>remaining>6&&!blocked.has(id)&&weights[id]===1&&(expanded||countVoters()>2);
+  // Departures happen before voting powers. Keep at least one non-immune
+  // contestant present for any elimination challenge; zero voters are allowed.
   if(held.some(x=>x.type==='swp'))for(const id of shuffle(ids,random)){
     if(!has(id,'swp')||!canLeave(id))continue;
     if(human?.voter===id){
@@ -359,7 +360,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     }
   }
   // Voting powers are declared before any ballots. One original vote per person
-  // may be removed; bonus votes cannot be stolen. Keep at least two voters.
+  // may be removed; bonus votes cannot be stolen.
   for(const id of shuffle(ids,random)) {
     if(departed.has(id))continue;
     const owned=held.filter(x=>x.id===id&&!['idol','coin','swp'].includes(x.type));
@@ -425,7 +426,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   for(const id of shuffle(ids,random)) {
     if(departed.has(id)||!has(id,'idol')&&!has(id,'coin'))continue;
     if(human?.voter===id) {
-      while(legal().length>1) {
+      while(legal().length>(expanded?0:1)) {
         const options=['pass'];
         if(has(id,'coin')&&!safe.has(id))options.push('coin:'+id);
         if(has(id,'idol'))options.push(...legal().map(t=>'idol:'+t));
@@ -434,17 +435,17 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
         if(choice==='pass')break;
         const [type,target]=choice.split(':');take(id,type,target);
       }
-    } else if(legal().length>1) {
+    } else if(legal().length>(expanded?0:1)) {
       // A coin is a one-use self-protection gamble. Try it before spending a
       // guaranteed idol, without access to the already-cast votes.
       if(has(id,'coin')&&!safe.has(id)) {
         const chance=revised?usage(id,'coin'):remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
         if(random()<chance) {
           take(id,'coin',id);
-          if(remaining===6)while(has(id,'coin')&&!safe.has(id)&&legal().length>1)take(id,'coin',id);
+          if(remaining===6)while(has(id,'coin')&&!safe.has(id)&&legal().length>(expanded?0:1))take(id,'coin',id);
         }
       }
-      if(!has(id,'idol')||legal().length<=1)continue;
+      if(!has(id,'idol')||legal().length<=(expanded?0:1))continue;
       // Self preservation first. An immune player may protect an ally; otherwise
       // occasional ally plays use the strength of their shared relationship.
       if(revised){
@@ -462,11 +463,11 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
           strength(friend)>=2&&risk(friend)>selfRisk+.08&&random()<strategy.ally*.5)target=friend;
         if(target&&random()<usage(id,'idol',target===id?.07:0,target===id?selfRisk:risk(target))){
           take(id,'idol',target);
-          if(remaining===5)while(has(id,'idol')&&legal().length>1){
+          if(remaining===5)while(has(id,'idol')&&legal().length>(expanded?0:1)){
             const next=!safe.has(id)?id:selectAlly();
             if(!next)break;take(id,'idol',next);
           }
-          else if(!safe.has(id)&&target!==id&&has(id,'idol')&&legal().length>1&&selfRisk>.30&&random()<usage(id,'idol',.12,selfRisk))take(id,'idol',id);
+          else if(!safe.has(id)&&target!==id&&has(id,'idol')&&legal().length>(expanded?0:1)&&selfRisk>.30&&random()<usage(id,'idol',.12,selfRisk))take(id,'idol',id);
         }
       }else {
       const friends=allies(id).filter(t=>!safe.has(t));
@@ -477,7 +478,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       const chance=remaining===5?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*estimatedDanger+(remaining<=8?strategy.late:0)));
       if(random()<chance) {
         take(id,'idol',target);
-        if(remaining===5)while(has(id,'idol')&&legal().length>1) {
+        if(remaining===5)while(has(id,'idol')&&legal().length>(expanded?0:1)) {
           const candidates=allies(id).filter(t=>!safe.has(t));
           if(!safe.has(id))take(id,'idol',id);
           else if(candidates.length)take(id,'idol',pick(candidates,random));
@@ -493,6 +494,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   };
   const count=b=>topTargets(b.filter(x=>!safe.has(x.target)));
   addRound('Votes',ballots);
+  if(expanded)return resolveExpandedCouncil({ids,immune,departed,safe,weights,ballots,rounds,plays,cast,addRound,random});
   let tied=count(ballots),revotes=[],hasRevote=false;
   const finish=(eliminated,method)=>({ballots,revotes,eliminated,method,tied:method==='rocks'||method==='fire'?tied:[],rounds,plays});
   // All votes canceled, or all vulnerable players tied: restart with immunity
@@ -521,6 +523,54 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     if(tied.length===previous.length)break;
   }
   return finish(pick(legal().filter(id=>!tied.includes(id)),random),'rocks');
+}
+
+// Survey rules. Each outcome is stored in the council so the reveal, history,
+// and save replay agree, including when the original ballot box is empty.
+function resolveExpandedCouncil({ids,immune,departed,safe,weights,ballots,rounds,plays,cast,addRound,random}) {
+  const legal=ids.filter(id=>!safe.has(id));
+  const count=b=>topTargets(b.filter(x=>!safe.has(x.target)));
+  let tied=count(ballots),revotes=[];
+  const finish=(eliminated,method,resolution,participants=[])=>({
+    ballots,revotes,eliminated,method,tied:method==='rocks'||method==='fire'?tied:[],rounds,plays,
+    ...(resolution?{resolution,participants}:{}),
+  });
+  const resolve=(pool,method,reason)=>finish(pick(pool,random),method,reason,pool);
+  if(!legal.length){
+    const participants=ids.filter(id=>id!==immune&&!departed.has(id));
+    return resolve(participants,'challenge','all-immune');
+  }
+  if(legal.length===1)
+    return tied.length?finish(legal[0],'vote'):finish(legal[0],'vote','sole-vulnerable',legal);
+  if(ids.every(id=>weights[id]===0))return resolve(legal,'rocks','no-voters');
+  let restarts=0;
+  while(!tied.length||tied.length===legal.length&&tied.length>1){
+    const wasFullTie=tied.length===legal.length;
+    const relaxed=++restarts>=2;
+    ballots=cast(legal,[],relaxed);addRound('Restarted vote',ballots,relaxed);tied=count(ballots);
+    if(wasFullTie&&tied.length===legal.length){
+      if(tied.length===2&&ids.every(id=>weights[id]===0||legal.includes(id)))
+        return resolve(tied,'fire','forced-two-voter-tie');
+      // The required restarted vote failed to break the all-way tie. Nobody
+      // outside the tie is vulnerable, so the tied players draw rocks.
+      return resolve(tied,'rocks','no-eligible-rocks');
+    }
+    // Defensive guard for a malformed or pathological ballot generator.
+    if(restarts>=64&&(!tied.length||tied.length===legal.length))
+      return resolve(tied.length?tied:legal,'rocks','restart-deadlock');
+  }
+  if(tied.length===1)return finish(tied[0],'vote');
+  while(tied.length>1){
+    const previous=tied,newVotes=cast(previous,previous);
+    if(!newVotes.length)break;
+    revotes=newVotes;
+    const n=rounds.filter(r=>r.label.startsWith('Revote')).length;
+    addRound(n?'Revote '+(n+1):'Revote',revotes);tied=count(revotes);
+    if(tied.length===1)return finish(tied[0],'revote');
+    if(tied.length===previous.length)break;
+  }
+  const rocks=legal.filter(id=>!tied.includes(id));
+  return rocks.length?resolve(rocks,'rocks','deadlocked-revote'):resolve(tied,'rocks','no-eligible-rocks');
 }
 
 function councilTribe(s){return s.merged?s.tribes[0]:s.tribes.find(t=>t.id===s.immunity?.losing);}
@@ -747,6 +797,7 @@ function validateSeason(s) {
   if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
   if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
   if(s.advantageTest!==undefined&&(s.advantageTest!==true||s.format!==3||!s.reviewTest||s.targetTest))return false;
+  if(s.councilRulesRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.councilRulesRound)||s.councilRulesRound<1||s.councilRulesRound>s.round+1))return false;
   if(s.advantageStrategyRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageStrategyRound)||s.advantageStrategyRound<1||s.advantageStrategyRound>s.round+1))return false;
   if(s.advantageQuantityRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageQuantityRound)||s.advantageQuantityRound<1||s.advantageQuantityRound>s.round+1))return false;
   if(s.advantageRotationRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageRotationRound)||s.advantageRotationRound<1||s.advantageRotationRound>s.round+1))return false;
@@ -774,7 +825,7 @@ function validateSeason(s) {
       s.round !== dead.length+1) return false;
   const validBallots = b => Array.isArray(b) && b.every(v=>v && byId(v.voter) && byId(v.target));
   const validCouncil = e => e && byId(e.eliminated) && validBallots(e.ballots) && validBallots(e.revotes) &&
-      ['vote','revote','rocks','fire'].includes(e.method);
+      (['vote','revote','rocks','fire'].includes(e.method)||e.method==='challenge'&&e.resolution==='all-immune'&&s.advantageTest);
   if (['targets','council','elimination'].includes(s.next)) {
     const im = s.immunity;
     if (!im || (s.merged ? im.type !== 'individual' || !living.includes(im.id)
@@ -797,7 +848,7 @@ function validateSeason(s) {
     if (!['council','final'].includes(e.type) || !Array.isArray(e.rounds) || !e.rounds.length ||
         !Number.isInteger(e.revealed)) return false;
     if (!e.rounds.every(r=>r && typeof r.label==='string' && validBallots(r.ballots) &&
-        r.ballots.length>0 && Array.isArray(r.order) &&
+        (r.ballots.length>0 || e.type==='council'&&s.councilRulesRound!==undefined&&e.round>=s.councilRulesRound&&r.label==='Votes') && Array.isArray(r.order) &&
         JSON.stringify([...r.order].sort())===JSON.stringify(r.ballots.map(b=>b.target).sort()))) return false;
     if(e.revealed<0 || e.revealed>revealTotal(e)) return false;
     if(e!==s.history.at(-1) && e.revealed!==revealTotal(e)) return false;
@@ -994,7 +1045,7 @@ function validateHistory(s) {
      !same(s.eliminated,dead)||!same(s.jury,jury)||!same(s.immunity,immunity))return false;
   if(!s.tribes.every((t,i)=>t.id===tribes[i]?.id&&t.name===tribes[i]?.name&&(!seasonal(s)||t.color===tribes[i]?.color)&&sameSet(t.members.map(p=>p.id),tribes[i].members)))return false;
   if(phase==='elimination') {
-    for(const k of ['tribe','ballots','revotes','eliminated','method','tied','rounds',...(s.advantageTest?['plays']:[])])
+    for(const k of ['tribe','ballots','revotes','eliminated','method','tied','rounds',...(s.advantageTest?['plays','resolution','participants']:[])])
       if(!same(s.pending[k],pending[k]))return false;
   } else if(!same(s.pending,pending))return false;
   const last=s.history.at(-1);
@@ -1036,6 +1087,10 @@ function decodeSave(raw) {
     if(s.advantageTest&&s.advantageStrategyRound===undefined){
       const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
       s.advantageStrategyRound=s.round+(committed?1:0);
+    }
+    if(s.advantageTest&&s.councilRulesRound===undefined){
+      const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
+      s.councilRulesRound=s.round+(committed?1:0);
     }
     return upgradeTargetSeason(s);
   } catch { return null; }
@@ -1182,7 +1237,7 @@ function votesPanel(ballots, label, plays=[]) {
   wrap.append(node('h3', label));
   const canceled=id=>plays.some(p=>protectionPlay(p)&&p.target===id);
   const summary = tally(ballots.filter(b=>!canceled(b.target))).map(v => nameOf(v.id) + ' ' + v.votes).join(', ');
-  wrap.append(node('p', summary, 'vote-summary'));
+  wrap.append(node('p', summary||(ballots.length?'No valid votes':'No ballots cast'), 'vote-summary'));
   const list = node('ul', null, 'ballot-list');
   for (const b of ballots) list.append(node('li', nameOf(b.voter) + ' → ' + nameOf(b.target)+(canceled(b.target)?' (does not count)':'')));
   wrap.append(list);
@@ -1196,6 +1251,7 @@ function revealPanel(e) {
     if(count<=0 && remaining<0) break;
     const panel=node('div',null,'vote-panel');
     panel.append(node('h3',r.label+' '+count+'/'+r.order.length));
+    if(!r.order.length)panel.append(node('p','No ballots cast','vote-summary'));
     if(r.relaxed)panel.append(node('p','Random restart','alliance-empty'));
     if(count>0) {
       const votes=r.order.slice(0,count);
@@ -1206,7 +1262,7 @@ function revealPanel(e) {
         slip.style.borderBottomColor=byId(id).color;
         list.append(slip);
       }
-      panel.append(list,node('p',tally(votes.filter(id=>!e.plays?.some(p=>protectionPlay(p)&&p.target===id)).map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));
+      panel.append(list,node('p',tally(votes.filter(id=>!e.plays?.some(p=>protectionPlay(p)&&p.target===id)).map(target=>({target}))).map(v=>nameOf(v.id)+' '+v.votes).join(', ')||'No valid votes','vote-summary'));
     }
     wrap.append(panel);
     remaining-=r.order.length;
@@ -1276,8 +1332,19 @@ function ordinal(n) {
 }
 function renderElimination(e,outcome) {
   if(!outcome) return;
-  if(e.method==='rocks'||e.method==='fire')
-    eventPanel.append(node('p',(e.method==='rocks'?'Rock draw':'Fire-making')+': '+nameOf(outcome.id)+' loses.'));
+  const explanations={
+    'all-immune':'Everyone was protected. The individual immunity winner and contestants who left Tribal Council are exempt from the elimination challenge.',
+    'no-voters':'Nobody could vote. All vulnerable contestants draw rocks.',
+    'sole-vulnerable':'No valid votes remained, but only one contestant was vulnerable. They are automatically eliminated.',
+    'forced-two-voter-tie':'Only two eligible voters remained and their votes could not break the tie.',
+    'no-eligible-rocks':'No other vulnerable contestants can draw rocks. The tied contestants draw instead.',
+    'restart-deadlock':'Repeated restarted votes could not break the deadlock. The remaining tied contestants draw rocks.',
+    'deadlocked-revote':'The tie remained after the revote. The tied contestants are safe from the rock draw.',
+  };
+  if(explanations[e.resolution])eventPanel.append(node('p',explanations[e.resolution]));
+  if(e.participants?.length&&['rocks','fire','challenge'].includes(e.method))eventPanel.append(node('p','Participants: '+e.participants.map(nameOf).join(', ')+'.'));
+  if(['rocks','fire','challenge'].includes(e.method))
+    eventPanel.append(node('p',({rocks:'Rock draw',fire:'Fire-making',challenge:'Elimination challenge'})[e.method]+': '+nameOf(outcome.id)+' loses.'));
   eventPanel.append(node('p',nameOf(outcome.id)+', '+ordinal(outcome.place)+' place','event-result'));
   if(outcome.juror) eventPanel.append(node('p','Joins the jury.'));
 }
@@ -1445,7 +1512,7 @@ function renderSeason() {
     const rounds=e.rounds||[{label:final?'Jury votes':'Votes',ballots:e.ballots},...(e.revotes?.length?[{label:'Revote',ballots:e.revotes}]:[])];
     for(const r of rounds) {
       if(!season.player)eventPanel.append(votesPanel(r.ballots,r.label,e.plays));
-      else {const section=node('div',null,'vote-panel');section.append(node('h3',r.label),node('p',tally(r.ballots.filter(b=>!e.plays?.some(p=>protectionPlay(p)&&p.target===b.target))).map(v=>nameOf(v.id)+' '+v.votes).join(', '),'vote-summary'));const own=r.ballots.filter(b=>b.voter===season.player);if(own.length)section.append(node('p','Your vote'+(own.length>1?'s':'')+': '+own.map(b=>nameOf(b.target)+(e.plays?.some(p=>protectionPlay(p)&&p.target===b.target)?' (does not count)':'')).join(', ')));eventPanel.append(section);}
+      else {const section=node('div',null,'vote-panel');section.append(node('h3',r.label),node('p',tally(r.ballots.filter(b=>!e.plays?.some(p=>protectionPlay(p)&&p.target===b.target))).map(v=>nameOf(v.id)+' '+v.votes).join(', ')||'No valid votes','vote-summary'));const own=r.ballots.filter(b=>b.voter===season.player);if(own.length)section.append(node('p','Your vote'+(own.length>1?'s':'')+': '+own.map(b=>nameOf(b.target)+(e.plays?.some(p=>protectionPlay(p)&&p.target===b.target)?' (does not count)':'')).join(', ')));eventPanel.append(section);}
     }
     if(final) eventPanel.append(node('p','Winner: '+nameOf(season.winner),'event-result'));
     else renderElimination(e,eventOf(season,p.round,'elimination'));
@@ -1462,7 +1529,7 @@ function renderSeason() {
   nextButton.disabled=selectedPage===lastPage(season)||saveConflict||!!prompt;
   seasonScreen.classList.toggle('reading-votes',p.type==='council'||p.type==='final');
   reloadButton.hidden=!saveConflict;
-  nextButton.textContent=selectedPage===lastPage(season)?'Season Complete':prompt?(prompt.kind&&prompt.kind!=='vote'?'Choose an advantage action':'Choose a vote'):reading?'Read Vote':'Next';
+  nextButton.textContent=selectedPage===lastPage(season)?'Season Complete':prompt?(prompt.kind&&prompt.kind!=='vote'?'Choose an advantage action':'Choose a vote'):reading?(p.type==='council'&&season.next==='elimination'&&season.history.at(-1).revealed===revealTotal(season.history.at(-1))?'Resolve Council':'Read Vote'):'Next';
 }
 function slotKey(key) { return typeof key==='string'&&(key===SAVE_KEY||key.startsWith(SLOT_PREFIX)); }
 function inspectSave(key=currentKey) {

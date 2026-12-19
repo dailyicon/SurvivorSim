@@ -12,7 +12,7 @@ for(let seed=1;seed<=50;seed++){
  }
 }
 const rng=seededRandom(1),s=createTestSeason(rng,'red');
-delete s.advantageUpdateRound;delete s.advantageExpansionRound;delete s.advantageRotationRound;delete s.advantageQuantityRound;delete s.advantageStrategyRound; // Original v0.42 save.
+delete s.advantageUpdateRound;delete s.advantageExpansionRound;delete s.advantageRotationRound;delete s.advantageQuantityRound;delete s.advantageStrategyRound;delete s.councilRulesRound; // Original v0.42 save.
 while(!s.voteSession){
  const prompt=pageVotePrompt(s);
  stepPage(s,rng,prompt?pick(prompt.options,rng):null);

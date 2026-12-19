@@ -6,6 +6,7 @@ function compareStrategy(revised){
  const stats={pre:0,post:0,late:0,mid:0,postSteal:0,postBlock:0,bank:0,redeemed:0,idols:0,selfIdols:0};
  for(let seed=1;seed<=100;seed++){
   const rng=seededRandom(seed),s=createTestSeason(rng);
+  delete s.councilRulesRound;
   if(!revised)delete s.advantageStrategyRound;
   while(s.next!=='complete'){
    const e=advanceEvent(s,rng);
