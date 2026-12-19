@@ -1,4 +1,4 @@
-// Survivor Simulator v0.47: larger tribe advantage pools and double merge distribution.
+// Survivor Simulator v0.48: adjust interactive alliance membership odds to 42%.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -555,7 +555,7 @@ function advanceEvent(s, random = Math.random,choice=null) {
       }
       const alliances=[];
       for(const tribe of s.tribes) {
-        const members=tribe.members.filter(p=>random()<(p.id===s.player?0.45:0.4)).map(p=>p.id);
+        const members=tribe.members.filter(p=>random()<(p.id===s.player?0.42:0.4)).map(p=>p.id);
         if(members.length>1)alliances.push({number:++number,tribe:tribe.id,members});
       }
       event={type:'events',round,alliances,dissolved,abandoned,expanded};

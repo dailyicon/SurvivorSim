@@ -30,14 +30,18 @@ for(let seed=1;seed<=50;seed++){
 }
 assert(coins>0&&successes>0&&coins>successes&&canceled>0);
 console.log({seasons:50,coins,successes,canceled,played});
-// Only the player qualifies at .425, so an alliance cannot form from just one.
+// Only the player qualifies at .41, so an alliance cannot form from just one.
 // Add a controllable random value for at least one other member.
 const fresh=createTestSeason(seededRandom(55),'red');
 const tribe=fresh.tribes.find(t=>t.members.some(p=>p.id==='red'));
 const order=fresh.tribes.flatMap(t=>t.members),other=tribe.members.find(p=>p.id!=='red').id;
-let i=0;const e=advanceEvent(fresh,()=>{const id=order[i++]?.id;return id===other?0.3:0.425;});
+let i=0;const e=advanceEvent(fresh,()=>{const id=order[i++]?.id;return id===other?0.3:0.41;});
 const alliance=e.alliances.find(x=>x.tribe===tribe.id);
 assert(alliance&&alliance.members.includes('red')&&alliance.members.includes(other));
 assert.equal(alliance.members.length,2);
-console.log('45% interactive alliance boundary passed');
+const rejected=createTestSeason(seededRandom(55),'red');
+const order2=rejected.tribes.flatMap(t=>t.members);
+let j=0;const excluded=advanceEvent(rejected,()=>order2[j++]?.id===other?0.3:0.42);
+assert(!excluded.alliances.some(a=>a.members.includes('red')));
+console.log('42% interactive alliance boundary passed');
 `,context);
