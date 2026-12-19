@@ -1,4 +1,4 @@
-# Season customization (v0.52)
+# Season customization (v0.53)
 
 New Season opens the setup editor. Continue to choose spectator or interactive mode. Reset to default restores the original 48-player format.
 
@@ -19,6 +19,8 @@ New Season opens the setup editor. Continue to choose spectator or interactive m
 - Each of the seven existing types has a per-tribe quantity from 0 to 20; zero disables that type.
 - The merge distribution is 1×, 2×, or 3× the configured per-tribe pool. A one-tribe start has no separate merge distribution.
 - The editor calculates the exact planned distribution total, excluding items whose effective last use has passed. The original expiration dates are retained as limits; a custom finale can make the final playable council earlier. AI urgency and inventory labels use that actual deadline. Bank Your Vote may only be used if another ordinary council remains. Existing saves retain previously recorded finds and council choices; corrections begin at the next uncommitted distribution or council, respectively. Other discovery and voting rules are unchanged.
+
+- AI spending adapts to custom advantage abundance, current personal stack size, expected future finds and likely Tribal Council attendance. Large Extra Vote stacks can be spent in batches, and AIs focus their extra ballots rather than canceling their own voting power through random splits. Vote Steal/Block still remove only one original vote per eligible target. Coins may be retried and idols used on vulnerable allies when stock pressure is high; redundant protection is not consumed. The standard distribution schedule retains its original strategy unless a contestant accumulates an unusually large stack. Existing saves use adaptive spending from the next uncommitted council.
 
 ## Social dynamics
 - AI and interactive player alliance inclusion, abandonment, and expansion each have independent 0–100% controls. The interactive player remains exempt from randomly abandoning alliances.
