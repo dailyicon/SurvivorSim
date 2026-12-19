@@ -1,4 +1,4 @@
-// Survivor Simulator v0.44: double idols, 50/50 Coin and interactive alliance odds.
+// Survivor Simulator v0.45: keep pre-vote decisions on the Alliances page.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -477,6 +477,9 @@ function votePrompt(s) {
   const partial=partialCouncil(s);
   return partial.revealed===revealTotal(partial)?partial.prompt:null;
 }
+// Keep each initial vote and voting-advantage choice beside the alliance list.
+// Immunity plays and revotes stay at Tribal Council.
+const preVotePartial=p=>!!p?.prompt&&p.rounds.length===0&&p.prompt.kind!=='idol';
 function revealTotal(e) { return e.rounds.reduce((n,r)=>n+r.order.length,0); }
 function advance(s,random=Math.random,choice=null) {
   if (s.next==='elimination' || s.next==='winner') {
@@ -914,7 +917,7 @@ function decodeSave(raw) {
     if(!s.initialTribes) s.initialTribes=originalTribes(s).map(t=>t.members);
     if(s.voteSession) {
       if(s.voteSession.revealed===undefined)s.voteSession.revealed=0;
-      s.pageIndex=inferredPage(s)+1;
+      s.pageIndex=inferredPage(s)+(preVotePartial(partialCouncil(s))?0:1);
     }
     // Do not change a council whose ballots or player choices are already locked.
     // Historical rounds retain their original strategy and reveal order for replay.
@@ -993,7 +996,7 @@ function inferredPage(s) {
 function frontierOf(s) { return Number.isInteger(s.pageIndex)?s.pageIndex:inferredPage(s); }
 function pageVotePrompt(s) {
   const p=pagesFor(s)[frontierOf(s)];
-  return (p.type==='targets'&&s.next==='council'&&!s.voteSession||p.type==='council'&&s.next==='council'&&s.voteSession||p.type==='votes'&&s.next==='final')?votePrompt(s):null;
+  return (p.type==='targets'&&s.next==='council'||p.type==='council'&&s.next==='council'&&s.voteSession||p.type==='votes'&&s.next==='final')?votePrompt(s):null;
 }
 function stepPage(s,random=Math.random,choice=null) {
   const index=frontierOf(s), pages=pagesFor(s),page=pages[index];
@@ -1014,7 +1017,7 @@ function stepPage(s,random=Math.random,choice=null) {
     const expected=next.type;
     if(s.next!==expected) throw Error('Unexpected page transition: '+s.next+' / '+expected);
     if(advance(s,random,choice)?.type==='await-vote') {
-      if(next.type==='council'&&s.voteSession)s.pageIndex=index+1;
+      if(next.type==='council'&&s.voteSession&&!preVotePartial(partialCouncil(s)))s.pageIndex=index+1;
       return;
     }
   }
@@ -1234,6 +1237,13 @@ function renderAllianceReview(round) {
   } else eventPanel.append(node('p','You are no longer in the game.','alliance-empty'));
   if(season.advantageTest&&own) {
     const held=inventoryAt(season,round).filter(f=>season.player?f.id===season.player:present.has(f.id));
+    // Show the remaining inventory during a live initial-ballot session only.
+    if(season.player&&season.voteSession&&round===season.round&&selectedPage===frontierOf(season)) {
+      for(const play of partialCouncil(season).plays) {
+        const i=held.findIndex(f=>f.id===play.id&&f.type===play.type);
+        if(i>=0)held.splice(i,1);
+      }
+    }
     const section=node('section',null,'alliance-group');
     section.append(node('h3',season.player?'Your advantages':'Advantages in play'));
     const list=node('ul',null,'alliance-changes');
