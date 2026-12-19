@@ -1,4 +1,4 @@
-// Survivor Simulator v0.48: adjust interactive alliance membership odds to 42%.
+// Survivor Simulator v0.49: smarter advantage targeting, timing, protection and banked votes.
 'use strict';
 
 const TEST_CAST = Object.freeze([
@@ -53,7 +53,7 @@ const shuffle = (items, random) => {
 const active = s => s.tribes.flatMap(t => t.members);
 const byId = id => TEST_CAST.find(p => p.id === id);
 function createTestSeason(random=Math.random,player=null) {
-  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,advantageQuantityRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
+  const s={format:3,allianceTest:true,reviewTest:true,advantageTest:true,advantageUpdateRound:1,advantageExpansionRound:1,advantageRotationRound:1,advantageQuantityRound:1,advantageStrategyRound:1,tribes:[],initialTribes:[],merged:false,eliminated:[],jury:[],history:[],
     next:'events',round:1,immunity:null,pending:null,winner:null};
   const r=rulesFor(s), cast=shuffle(castFor(s),random).map(p=>({...p})), size=r.castSize/r.tribes;
   s.tribes=Array.from({length:r.tribes},(_,i)=>({...tribeInfo(s,i),members:cast.slice(i*size,(i+1)*size)}));
@@ -261,7 +261,7 @@ function inventoryAt(s,round=s.round) {
     if(e.type==='events')held.push(...(e.finds||[]).map(x=>({...x})));
     if(e.round===round)continue;
     if(e.type==='council')for(const p of e.plays||[]) {
-      const index=held.findIndex(x=>x.id===p.id&&x.type===p.type);
+      const index=held.findIndex(x=>x.id===p.id&&x.type===p.type&&(p.type!=='extra'||p.banked===undefined||!!x.banked===p.banked));
       if(index>=0){held.splice(index,1);if(p.type==='bank')held.push({id:p.id,type:'extra',banked:true});}
     }
     if(e.type==='elimination')for(let i=held.length-1;i>=0;i--)if(held[i].id===e.id)held.splice(i,1);
@@ -282,6 +282,24 @@ function idolFirstOrder(ballots,safe,random) {
   const valid=ballots.filter(b=>!safe.has(b.target));
   return [...shuffle(invalid,random).map(b=>b.target),...orderVotes(valid,random)];
 }
+const strategicAdvantages=s=>s.advantageStrategyRound!==undefined&&s.round>=s.advantageStrategyRound;
+// Estimate vulnerability using only ties the decision-maker knows about.
+// Even a contestant who shares alliances with everyone can be vulnerable.
+function strategicDanger(id,ids,immune,known) {
+  if(id===immune)return 0;
+  const ties=ids.filter(t=>t!==id).map(t=>sharedAlliances(id,t,known));
+  const coverage=ties.filter(n=>n>0).length/Math.max(1,ties.length);
+  const max=Math.max(1,...ties);
+  const strength=ties.reduce((sum,n)=>sum+n/max,0)/Math.max(1,ties.length);
+  return Math.min(.95,.16+.44*(1-coverage)+.25*(1-strength));
+}
+// Gradually increase urgency from Final 16 rather than jumping at F9/F8.
+function strategicUsage(s,remaining,type,risk,copies,bonus=0) {
+  if(remaining===expiration(type))return 1;
+  const progress=Math.max(0,Math.min(1,(16-remaining)/(16-expiration(type))));
+  const stack=Math.min(.13,Math.max(0,copies-1)*.045)*progress;
+  return Math.min(.92,advantageTiming(s,remaining)*(.035+.13*risk+bonus)+.34*progress+stack);
+}
 function perceivedDanger(id,ids,immune,alliances) {
   if(id===immune)return 0;
   const allies=ids.filter(other=>other!==id&&sharedAlliances(id,other,alliances)>0);
@@ -290,17 +308,21 @@ function perceivedDanger(id,ids,immune,alliances) {
 function councilWithAdvantages(s,members,immune,random,alliances,human=null,strategy=STRATEGY) {
   const ids=members.map(p=>p.id), remaining=active(s).length;
   if(remaining<5)return {...council(members,immune,random,alliances,null,human),plays:[]};
+  const revised=strategicAdvantages(s);
   const held=inventoryAt(s).filter(x=>ids.includes(x.id));
   const plays=[],safe=new Set(immune?[immune]:[]),weights=Object.fromEntries(ids.map(id=>[id,1])),blocked=new Set(),departed=new Set(),banked=new Set();
   const rounds=[];
   const legal=()=>ids.filter(id=>!safe.has(id));
   const ownAlliance=(id)=>alliances.filter(a=>a.members.includes(id));
-  const danger=id=>perceivedDanger(id,ids,immune,alliances);
+  const danger=id=>revised?strategicDanger(id,ids.filter(t=>!departed.has(t)),immune,ownAlliance(id)):perceivedDanger(id,ids,immune,alliances);
   const allies=id=>ids.filter(other=>other!==id&&sharedAlliances(id,other,ownAlliance(id))>0);
   const take=(id,type,target)=>{
-    const i=held.findIndex(x=>x.id===id&&x.type===type);if(i<0)throw Error('Missing advantage');
-    held.splice(i,1);
+    let i=revised&&type==='extra'?held.findIndex(x=>x.id===id&&x.type===type&&x.banked):-1;
+    if(i<0)i=held.findIndex(x=>x.id===id&&x.type===type);
+    if(i<0)throw Error('Missing advantage');
+    const item=held.splice(i,1)[0];
     const play={id,type,target};
+    if(revised&&type==='extra')play.banked=!!item.banked;
     if(type==='coin')play.success=random()<.5;
     plays.push(play);
     if(protectionPlay(play))safe.add(target);
@@ -312,6 +334,16 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   const countVoters=()=>ids.filter(id=>weights[id]>0).length;
   const voteTargets=id=>ids.filter(other=>other!==id&&!departed.has(other)&&!blocked.has(other)&&(weights[other]>1||countVoters()>2));
   const has=(id,type)=>held.some(x=>x.id===id&&x.type===type);
+  const copies=(id,type)=>held.filter(x=>x.id===id&&x.type===type).length;
+  const hasBanked=id=>held.some(x=>x.id===id&&x.type==='extra'&&x.banked);
+  const opposition=id=>{
+    const candidates=voteTargets(id);
+    if(!revised)return candidates.filter(t=>!allies(id).includes(t));
+    if(!candidates.length)return [];
+    const weakest=Math.min(...candidates.map(t=>sharedAlliances(id,t,ownAlliance(id))));
+    return candidates.filter(t=>sharedAlliances(id,t,ownAlliance(id))===weakest);
+  };
+  const usage=(id,type,bonus=0,risk=danger(id))=>strategicUsage(s,remaining,type,risk,copies(id,type),bonus);
   const ask=(id,options,kind,details={})=>human?.voter===id?human.action(options,rounds,kind,{...details,plays:[...plays]}):null;
   const canLeave=id=>!safe.has(id)&&legal().length>1&&countVoters()>2;
   const canBank=id=>remaining>6&&!blocked.has(id)&&weights[id]===1&&countVoters()>2;
@@ -322,7 +354,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     if(human?.voter===id){
       if(ask(id,['pass','swp:'+id],'voting-advantage')==='swp:'+id)take(id,'swp',id);
     }else{
-      const chance=remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
+      const chance=revised?usage(id,'swp'):remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
       if(random()<chance)take(id,'swp',id);
     }
   }
@@ -350,22 +382,27 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     // more readily while well protected.
     if(has(id,'bank')&&canBank(id)){
       const risk=danger(id);
-      const chance=(remaining===7?.40:.14)*(1-risk)+.015;
+      const chance=revised?(hasBanked(id)||risk>.6?0:(remaining===7?.38:.13)*(1-risk)*(1-risk)+.01):(remaining===7?.40:.14)*(1-risk)+.015;
       if(random()<chance){take(id,'bank',id);continue;}
     }
     // Prefer saving items while comfortably allied; more urgency near expiry.
     const support=allies(id).length, close=Math.abs((support+1)-ids.length/2)<=2;
     for(const type of ['steal','block','extra']) {
       if(!has(id,type))continue;
-      const candidates=voteTargets(id).filter(t=>!allies(id).includes(t));
+      const candidates=opposition(id);
       if(type!=='extra'&&!candidates.length)continue;
-      const chance=remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(close?.13:0)+(remaining<=9?strategy.late:0)));
+      const chance=revised?usage(id,type,(close?.08:0)+(type==='extra'&&hasBanked(id)?.32:0)):remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(close?.13:0)+(remaining<=9?strategy.late:0)));
       if(random()<chance) {
         take(id,type,type==='extra'?id:pick(candidates,random));
         if(remaining===6)while(has(id,type)) {
-          const available=voteTargets(id).filter(t=>!allies(id).includes(t));
+          const available=opposition(id);
           if(type!=='extra'&&!available.length)break;
           take(id,type,type==='extra'?id:pick(available,random));
+        }
+        else if(revised&&has(id,type)&&remaining<=15){
+          const available=opposition(id);
+          const additional=Math.min(.65,.06+copies(id,type)*.07+(type==='extra'&&hasBanked(id)?.30:0));
+          if((type==='extra'||available.length)&&random()<additional)take(id,type,type==='extra'?id:pick(available,random));
         }
       }
     }
@@ -401,7 +438,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       // A coin is a one-use self-protection gamble. Try it before spending a
       // guaranteed idol, without access to the already-cast votes.
       if(has(id,'coin')&&!safe.has(id)) {
-        const chance=remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
+        const chance=revised?usage(id,'coin'):remaining===6?1:Math.min(.95,advantageTiming(s,remaining)*(strategy.early+strategy.danger*danger(id)+(remaining<=9?strategy.late:0)));
         if(random()<chance) {
           take(id,'coin',id);
           if(remaining===6)while(has(id,'coin')&&!safe.has(id)&&legal().length>1)take(id,'coin',id);
@@ -410,6 +447,28 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
       if(!has(id,'idol')||legal().length<=1)continue;
       // Self preservation first. An immune player may protect an ally; otherwise
       // occasional ally plays use the strength of their shared relationship.
+      if(revised){
+        const known=ownAlliance(id);
+        const friends=allies(id).filter(t=>!safe.has(t)&&!departed.has(t));
+        const strength=t=>sharedAlliances(id,t,known);
+        const risk=t=>strategicDanger(t,ids.filter(x=>!departed.has(x)),immune,known);
+        const selectAlly=()=>friends.filter(t=>!safe.has(t)).sort((a,b)=>strength(b)*(0.5+risk(b))-strength(a)*(0.5+risk(a)))[0];
+        const selfSafe=safe.has(id),selfRisk=danger(id),friend=selectAlly();
+        let target=selfSafe?friend:id;
+        // Never give away the last idol at the deadline while vulnerable.
+        // Earlier, only consider an ally play on a strong relationship when
+        // self-risk is low and a second idol remains in reserve.
+        if(!selfSafe&&remaining>5&&copies(id,'idol')>1&&friend&&selfRisk<.50&&
+          strength(friend)>=2&&risk(friend)>selfRisk+.08&&random()<strategy.ally*.5)target=friend;
+        if(target&&random()<usage(id,'idol',target===id?.07:0,target===id?selfRisk:risk(target))){
+          take(id,'idol',target);
+          if(remaining===5)while(has(id,'idol')&&legal().length>1){
+            const next=!safe.has(id)?id:selectAlly();
+            if(!next)break;take(id,'idol',next);
+          }
+          else if(!safe.has(id)&&target!==id&&has(id,'idol')&&legal().length>1&&selfRisk>.30&&random()<usage(id,'idol',.12,selfRisk))take(id,'idol',id);
+        }
+      }else {
       const friends=allies(id).filter(t=>!safe.has(t));
       let target=!safe.has(id)?id:null;
       if(friends.length&&(!target||random()<strategy.ally*(1-danger(id))))target=pick(friends,random);
@@ -425,6 +484,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
           else break;
         }
       }
+      }
     }
   }
   const addRound=(label,b,relaxed=false)=>{
@@ -434,7 +494,7 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
   const count=b=>topTargets(b.filter(x=>!safe.has(x.target)));
   addRound('Votes',ballots);
   let tied=count(ballots),revotes=[],hasRevote=false;
-  const finish=(eliminated,method)=>({ballots,revotes,eliminated,method,tied:method==='rocks'?tied:[],rounds,plays});
+  const finish=(eliminated,method)=>({ballots,revotes,eliminated,method,tied:method==='rocks'||method==='fire'?tied:[],rounds,plays});
   // All votes canceled, or all vulnerable players tied: restart with immunity
   // still in effect and the original voting-power entitlements intact.
   let restarts=0;
@@ -442,7 +502,12 @@ function councilWithAdvantages(s,members,immune,random,alliances,human=null,stra
     if(legal().length===1)return finish(legal()[0],'vote');
     const relaxed=++restarts>=2;
     ballots=cast(legal(),[],relaxed);addRound('Restarted vote',ballots,relaxed);tied=count(ballots);
-    if(restarts>=64)throw Error('Could not resolve full tie');
+    if(revised&&tied.length===legal().length&&tied.length===2&&ids.every(id=>weights[id]===0||tied.includes(id)))
+      return finish(pick(tied,random),'fire');
+    if(restarts>=64){
+      if(revised&&tied.length===legal().length&&tied.length>1)return finish(pick(tied,random),'fire');
+      if(!revised||!tied.length)throw Error('Could not resolve full tie');
+    }
   }
   if(tied.length===1)return finish(tied[0],'vote');
   while(tied.length>1) {
@@ -682,6 +747,7 @@ function validateSeason(s) {
   if(s.reviewTest!==undefined&&(s.reviewTest!==true||s.allianceTest!==true||s.format!==3))return false;
   if(s.targetEndRound!==undefined&&(!s.targetTest||!s.reviewTest||!Number.isInteger(s.targetEndRound)||s.targetEndRound<0||s.targetEndRound>s.round))return false;
   if(s.advantageTest!==undefined&&(s.advantageTest!==true||s.format!==3||!s.reviewTest||s.targetTest))return false;
+  if(s.advantageStrategyRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageStrategyRound)||s.advantageStrategyRound<1||s.advantageStrategyRound>s.round+1))return false;
   if(s.advantageQuantityRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageQuantityRound)||s.advantageQuantityRound<1||s.advantageQuantityRound>s.round+1))return false;
   if(s.advantageRotationRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageRotationRound)||s.advantageRotationRound<1||s.advantageRotationRound>s.round+1))return false;
   if(s.advantageExpansionRound!==undefined&&(!s.advantageTest||!Number.isInteger(s.advantageExpansionRound)||s.advantageExpansionRound<1||s.advantageExpansionRound>s.round+1))return false;
@@ -967,6 +1033,10 @@ function decodeSave(raw) {
       s.advantageRotationRound=s.round+(eventOf(s,s.round,'events')?1:0);
     if(s.advantageTest&&s.advantageQuantityRound===undefined)
       s.advantageQuantityRound=s.round+(eventOf(s,s.round,'events')?1:0);
+    if(s.advantageTest&&s.advantageStrategyRound===undefined){
+      const committed=!!s.voteSession||!!eventOf(s,s.round,'council');
+      s.advantageStrategyRound=s.round+(committed?1:0);
+    }
     return upgradeTargetSeason(s);
   } catch { return null; }
 }
@@ -1311,7 +1381,7 @@ function renderAdvantagePlays(plays) {
   const section=node('section',null,'alliance-group');
   section.append(node('h3','Advantages played'));
   const list=node('ul',null,'alliance-changes');
-  for(const p of plays)list.append(node('li',nameOf(p.id)+' played '+ADVANTAGES[p.type]+(p.type==='coin'?(p.success?' — Safe!':' — Not Safe.') : p.type==='swp'?' — left Tribal Council safely.':p.type==='bank'?' — sacrificed their vote for a future Extra Vote.':p.type==='extra'?'.':' on '+nameOf(p.target)+'.')));
+  for(const p of plays)list.append(node('li',nameOf(p.id)+' played '+(p.type==='extra'&&p.banked?'Banked Extra Vote':ADVANTAGES[p.type])+(p.type==='coin'?(p.success?' — Safe!':' — Not Safe.') : p.type==='swp'?' — left Tribal Council safely.':p.type==='bank'?' — sacrificed their vote for a future Extra Vote.':p.type==='extra'?'.':' on '+nameOf(p.target)+'.')));
   section.append(list);eventPanel.append(section);
 }
 function renderPlayerVote(prompt) {

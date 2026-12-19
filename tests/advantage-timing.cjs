@@ -4,7 +4,7 @@ vm.runInContext(`
 for(const profile of ['v0.42','v0.43']){
  const m={seasons:0,plays:0,idols:0,idolsWithVotes:0,idolsChangedLeader:0,extra:0,steal:0,block:0,premerge:0,first19:0,merge:0,lostHolding:0,expired:0,revotes:0,rocks:0,zero:0};
  for(let seed=1;seed<=50;seed++){
-  const random=seededRandom(seed),s=createTestSeason(random);delete s.advantageExpansionRound;delete s.advantageRotationRound;delete s.advantageQuantityRound;if(profile==='v0.42')delete s.advantageUpdateRound;let steps=0;
+  const random=seededRandom(seed),s=createTestSeason(random);delete s.advantageExpansionRound;delete s.advantageRotationRound;delete s.advantageQuantityRound;delete s.advantageStrategyRound;if(profile==='v0.42')delete s.advantageUpdateRound;let steps=0;
   while(s.next!=='complete'){
    const held=s.advantageTest?inventoryAt(s):[];
    const e=advanceEvent(s,random);

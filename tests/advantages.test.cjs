@@ -21,9 +21,9 @@ function runSeason(seed,player=null,validate=false){
  for(const e of s.history){
    if(e.type==='events')inventory.push(...e.finds);
    if(e.type==='council')for(const p of e.plays){
-     const index=inventory.findIndex(x=>x.id===p.id&&x.type===p.type);
+     const index=inventory.findIndex(x=>x.id===p.id&&x.type===p.type&&(p.type!=='extra'||p.banked===undefined||!!x.banked===p.banked));
      assert(index>=0);assert(49-e.round>=expiration(p.type));inventory.splice(index,1);
-     if(p.type==='bank')inventory.push({id:p.id,type:'extra'});
+     if(p.type==='bank')inventory.push({id:p.id,type:'extra',banked:true});
      if(p.type==='swp'){assert(e.eliminated!==p.id);assert(e.rounds.every(r=>r.ballots.every(b=>b.voter!==p.id&&b.target!==p.id)));}
      if(p.type==='bank')assert(e.rounds.every(r=>r.ballots.every(b=>b.voter!==p.id)));
      if(protectionPlay(p))assert(e.eliminated!==p.target);

@@ -13,7 +13,7 @@ for(let seed=1;seed<=150;seed++){
   if(e.type==='council'){
    e.revealed=revealTotal(e);
    for(const p of e.plays){
-    const i=inventory.findIndex(f=>f.id===p.id&&f.type===p.type);
+    const i=inventory.findIndex(f=>f.id===p.id&&f.type===p.type&&(p.type!=='extra'||p.banked===undefined||!!f.banked===p.banked));
     assert(i>=0,JSON.stringify(p));const taken=inventory.splice(i,1)[0];
     assert(49-e.round>=expiration(p.type));
     if(taken.banked)stats.bankedUsed++;
